@@ -578,7 +578,7 @@ function brewFerm(b,c,d){const rd=(b.readings||[]).slice().sort((a,x)=>a.date<x.
      ${ph.k==='topack'?`<div style="margin-top:8px"><button class="btn sm pri" data-act="brewTab" data-v="cond">Conditionner</button></div>`:''}</div>`})()}<div class="rows">
    ${d.steps.map(s=>`<div class="row"><div class="main"><b>${esc(s.name)}</b><span class="small muted">${fD(s.start)} → ${fD(s.end)} · ${num(s.days)} j</span></div><span class="qty">${fN(num(s.temp))} °C</span></div>`).join('')||'<div class="row muted">Aucune étape</div>'}
    ${d.dry.map(x=>`<div class="row"><div class="main"><b>Dry hop</b><span class="small muted">${fD(x.date)} · ${fN(num(x.g))} g ${esc(x.name)}</span></div>${dhDoneOf(b,x)?`<button class="badge ok" style="border:0;cursor:pointer" data-act="dryDone" data-id="${b.id}" data-v="${x.i}" title="Modifier">Fait${x.gUsed!=null&&x.gUsed!==''&&num(x.gUsed)!==num(x.g)?' · '+fN(num(x.gUsed))+' g':''} ✓</button>`:x.date<=today()?`<button class="btn sm" data-act="dryDone" data-id="${b.id}" data-v="${x.i}">Faire le dry hop</button>`:'<span class="badge blue">'+rel(x.date)+'</span>'}</div>`).join('')}
-   </div>
+   </div>${['planned','fermenting'].includes(b.status)&&d.steps.length?`<div class="actions" style="margin-top:8px"><button class="btn sm" data-act="brewDatesEdit" data-id="${b.id}">Modifier les dates</button></div>`:''}
    <div class="note" style="margin-top:12px">Cuve libérée le <b>${fD(d.fermEnd)}</b>. La fermentation est finie quand la densité reste stable 3 jours de suite${cur?`, vers ${sg(c.fg)}`:''}.</div></div></div>`}
 function chart(b,og,fg){const rd=(b.readings||[]).filter(x=>num(x.sg)>0).sort((a,x)=>a.date<x.date?-1:1);const W=560,H=220,P=34;
   const pts=[{date:b.date,sg:og},...rd];const days=Math.max(7,...pts.map(p=>diff(b.date,p.date)),diff(b.date,brewDates(b).fermEnd));
@@ -1631,6 +1631,17 @@ const ACT={
    onSubmit:f=>{const d=fv(f,'d');if(!d){toast('Choisis une date');return false}b.readyDate=d;toast('Prête le '+fD(d))}})},
  dryDone:el=>{const b=byId('brews',el.dataset.id);const x=brewDates(b).dry.find(y=>String(y.i)===el.dataset.v);if(x)dhForm(b,dhDoneOf(b,x)||today(),x.i)},
  brewAddIng:el=>brewAddIng(byId('brews',el.dataset.id)),
+ brewDatesEdit:el=>{const b=byId('brews',el.dataset.id);const d=brewDates(b);const r=b.recipe;
+   openDlg({title:'Dates réelles · '+esc(b.name),body:`<p class="small muted" style="margin-bottom:8px">Corrige les dates si une étape a commencé plus tôt ou plus tard que prévu. Les durées des étapes suivantes sont gardées ; le planning et l'accueil suivent.</p>
+    ${d.steps.map((st,i)=>`<label class="f">${i?'Début '+esc(st.name.toLowerCase()):esc(st.name)+' (jour de brassage)'}<input type="date" name="s${i}" value="${st.start}" ${i?'':'disabled'}></label>`).join('')}
+    <label class="f">Fin de fermentation (cuve libérée, conditionnement)<input type="date" name="end" value="${d.fermEnd}"></label>
+    ${d.dry.map(x=>`<label class="f">Dry hop ${esc(x.name)} (${fN(num(x.g))} g)<input type="date" name="h${x.i}" value="${x.date}"></label>`).join('')}`,
+    onOpen:f=>{const n=d.steps.length;for(let i=1;i<=n;i++){const e=i<n?f.elements['s'+i]:f.elements.end;e.dataset.o=e.value;e.onchange=()=>{const dl=diff(e.dataset.o,e.value);if(!e.value||!dl)return;for(let j=i+1;j<=n;j++){const x=j<n?f.elements['s'+j]:f.elements.end;x.value=addDays(x.value,dl);x.dataset.o=x.value}e.dataset.o=e.value}}},
+    onSubmit:f=>{const n=d.steps.length;const st=[b.date];for(let i=1;i<n;i++)st.push(fv(f,'s'+i));st.push(fv(f,'end'));
+     for(let i=1;i<st.length;i++)if(!st[i]||st[i]<=st[i-1]){toast('Les dates doivent se suivre (chaque étape après la précédente)');return false}
+     r.ferm.forEach((x,i)=>{x.days=diff(st[i],st[i+1])});
+     d.dry.forEach(x=>{const v=fv(f,'h'+x.i);if(v&&r.hops[x.i])r.hops[x.i].time=Math.max(0,diff(b.date,v))});
+     const ph=b.phase;if(ph&&ph.k==='garde'&&n>1)ph.since=st[1];toast('Dates mises à jour')}})},
  cliY:el=>{ui.cliY=el.dataset.v;render()},
  cliSuivi:el=>{const c=byId('clients',el.dataset.id),t=$('#cliSuivi').value.trim();if(!t)return toast('Écris la note de suivi');c.suivis=c.suivis||[];c.suivis.push({ts:Date.now(),texte:t});save();render()},
  editClient:el=>clientForm(byId('clients',el.dataset.id)),
