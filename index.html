@@ -352,6 +352,14 @@ function fermPhase(b){const d=brewDates(b),t=today();
   return{k:garde?'garde':'ferm',label:s.name||'Fermentation',cls:garde?'blue':'acc',txt:`${esc(s.name||'Fermentation')}${num(s.temp)||s.temp===0?' à '+fN(num(s.temp))+' °C':''} jusqu'au ${fD(s.end)}`,end:s.end,d}}
 function brewBadge(b){const s=brewStatus(b);if(s!=='fermenting')return stBadge(s);const p=fermPhase(b);return `<span class="badge ${p.cls}">${esc(p.label)}</span>`}
 const stBadge=s=>`<span class="badge ${ST[s][1]}">${ST[s][0]}</span>`;
+/* resucrage : 1 g/L de sucre blanc refermenté ≈ +0,0646 % vol. (0,51 g d'éthanol par g de sucre, 7,89 g/L d'éthanol par % vol.) */
+const PRIME_ABV=0.51/7.89;
+const isPacked=b=>b.status==='packaged'||b.status==='done';
+function primeGL(b){if(b.primeGL!=null&&b.primeGL!=='')return num(b.primeGL);if(num(b.packSugar)){const bl=packsOf(b).filter(p=>!isKeg(p.format)).reduce((a,p)=>a+num(p.qty)*(fmtOf(p.format)[2]||0),0);if(bl)return num(b.packSugar)/bl}return 0}
+function primeEst(b){const r=b.recipe||{};return carbSugar(num(r.carb)||2.4,num(r.packTemp)||num(r.ferm?.[0]?.temp)||20,1).gl}
+/* alcool final : mesuré (DI / dernière densité) ou prévu, + resucrage (réel si conditionné, estimé sinon) */
+function abvFinal(b,c){const og=num(b.og)||c.og,cur=lastSg(b);const meas=!!(cur&&og);const base=meas?abvHx(og,cur):c.abv;const pk=isPacked(b);const gl=pk?primeGL(b):primeEst(b);const add=gl*PRIME_ABV;
+  return {base,add,tot:base+add,meas,pk,gl,kegs:pk?b.primeKegs!==false&&packsOf(b).some(p=>isKeg(p.format)):true}}
 function lastSg(b){const r=(b.readings||[]).filter(x=>num(x.sg)>0);return r.length?num(r[r.length-1].sg):0}
 
 
@@ -488,7 +496,7 @@ function brewView(id){const b=byId('brews',id);if(!b)return emptyBox('Brassin in
   <div class="head"><div><div class="kicker">${esc(b.lot)} · ${fDL(b.date)}</div><h1>${esc(b.name)}</h1><div style="margin-top:6px">${brewBadge(b)}</div></div>
    <div class="actions"><button class="btn" data-act="editBrew" data-id="${b.id}">Modifier</button><button class="btn danger" data-act="delBrew" data-id="${b.id}">Supprimer</button></div></div>
   <div class="card" style="margin-bottom:14px"><div class="fr">
-   <div><div class="small muted">Volume</div><b>${fN(num(b.volume))} L</b></div><div><div class="small muted">DI prévue</div><b>${sg(c.og)}</b></div><div><div class="small muted">DF prévue</div><b>${sg(c.fg)}</b></div><div><div class="small muted">Alcool</div><b>${fx(c.abv)} %</b></div><div><div class="small muted">Amertume</div><b>${Math.round(c.ibu)} IBU</b></div><div><div class="small muted">Fermenteur</div><b>${esc(byId('equipment',b.fermId)?.name||'—')}</b></div></div></div>
+   <div><div class="small muted">Volume</div><b>${fN(num(b.volume))} L</b></div><div><div class="small muted">DI prévue</div><b>${sg(c.og)}</b></div><div><div class="small muted">DF prévue</div><b>${sg(c.fg)}</b></div><div>${(a=>`<div class="small muted">Alcool ${a.meas?'mesuré':'prévu'}${a.add?' avec resucrage':''}</div><b>${fx(a.tot)} %</b>${a.add?`<div class="small muted">${fx(a.base)} % + ${fx(a.add,2)} %${a.pk?'':' (estimé)'}</div>`:''}`)(abvFinal(b,c))}</div><div><div class="small muted">Amertume</div><b>${Math.round(c.ibu)} IBU</b></div><div><div class="small muted">Fermenteur</div><b>${esc(byId('equipment',b.fermId)?.name||'—')}</b></div></div></div>
   <div class="seg" style="margin-bottom:14px">${[['jour','Jour de brassage'],['ferm','Fermentation'],['cond','Conditionnement'],['cal','Calendrier']].map(([k,l])=>`<button data-act="brewTab" data-v="${k}" class="${tab===k?'on':''}">${l}</button>`).join('')}</div>
   ${tab==='jour'?brewDay(b,c):tab==='ferm'?brewFerm(b,c,d):tab==='cond'?brewCond(b,c):brewCal(b,d)}`}
 function brewSteps(b,c){const r=b.recipe,st=[];const sparge=r.mash?.method!=='biab';
@@ -568,7 +576,7 @@ function brewDay(b,c){const st=brewSteps(b,c);b.checks=b.checks||{};const n=st.f
 function brewFerm(b,c,d){const rd=(b.readings||[]).slice().sort((a,x)=>a.date<x.date?-1:1);const og=num(b.og)||c.og;const cur=lastSg(b);
   const abv=cur&&og?abvHx(og,cur):0,att=cur&&og>1?(og-cur)/(og-1)*100:0;
   return `<div class="two"><div>
-   <div class="fr" style="margin-bottom:12px"><div class="stat"><b>${sg(og)}</b><span>DI${b.og?'':' (prévue)'}</span></div><div class="stat"><b>${cur?sg(cur):'—'}</b><span>Dernière densité</span></div><div class="stat"><b>${abv?fx(abv)+' %':'—'}</b><span>Alcool actuel</span></div><div class="stat"><b>${att?Math.round(att)+' %':'—'}</b><span>Atténuation (visée ${Math.round(c.att)} %)</span></div></div>
+   <div class="fr" style="margin-bottom:12px"><div class="stat"><b>${sg(og)}</b><span>DI${b.og?'':' (prévue)'}</span></div><div class="stat"><b>${cur?sg(cur):'—'}</b><span>Dernière densité</span></div><div class="stat"><b>${abv?fx(abv)+' %':'—'}</b><span>Alcool actuel${(a=>abv&&a.add?` · ${fx(abv+a.add)} % avec resucrage${a.pk?'':' (estimé)'}`:'')(abvFinal(b,c))}</span></div><div class="stat"><b>${att?Math.round(att)+' %':'—'}</b><span>Atténuation (visée ${Math.round(c.att)} %)</span></div></div>
    <div class="card">${chart(b,og,c.fg)}</div>
    <div class="sec-h sec"><h2>Relevés</h2><button class="btn sm pri" data-act="addReading" data-id="${b.id}">+ Relevé</button></div>
    ${rd.length?`<div class="rows">${rd.map((x,i)=>`<div class="row"><div class="main"><b>${sg(num(x.sg))}</b><span class="small muted">${fD(x.date)}${x.temp?' · '+fN(num(x.temp))+' °C':''}${x.note?' · '+esc(x.note):''}</span></div><button class="btn sm" data-act="delReading" data-id="${b.id}" data-i="${(b.readings||[]).indexOf(x)}">Retirer</button></div>`).join('')}</div>`:emptyBox('Aucun relevé','Note la densité et la température régulièrement pour suivre la courbe.')}
@@ -592,7 +600,8 @@ function chart(b,og,fg){const rd=(b.readings||[]).filter(x=>num(x.sg)>0).sort((a
    <path d="${path}" fill="none" stroke="#b8720a" stroke-width="2.5"/>${pts.map(p=>`<circle cx="${X(diff(b.date,p.date))}" cy="${Y(num(p.sg))}" r="3.5" fill="#b8720a"/>`).join('')}
    <text x="${P}" y="${H-8}" font-size="10" fill="#7d7263">J0</text><text x="${W-10}" y="${H-8}" font-size="10" text-anchor="end" fill="#7d7263">J${days}</text></svg>`}
 function brewCond(b,c){const r=b.recipe;const vol=num(b.packVolume)||num(b.volMeasured)||num(b.volume);const cs=carbSugar(num(r.carb)||2.4,num(r.packTemp)||20,vol);
-  if(b.status==='packaged'||b.status==='done')return `<div class="card"><h2>Conditionné le ${fD(b.packDate)}</h2><p class="muted">${esc(packsTxt(b))} · ${fN(num(b.packVolume))} L${b.packSugar?' · '+fN(num(b.packSugar))+' g de sucre':''}</p>${b.status!=='done'?`<div class="actions" style="margin-bottom:8px"><button class="btn sm" data-act="packMore" data-id="${b.id}">+ Ajouter un format</button></div>`:''}
+  if(b.status==='packaged'||b.status==='done')return `<div class="card"><h2>Conditionné le ${fD(b.packDate)}</h2><p class="muted">${esc(packsTxt(b))} · ${fN(num(b.packVolume))} L${b.packSugar?' · '+fN(num(b.packSugar))+' g de sucre':''}${primeGL(b)?' ('+fx(primeGL(b),1)+' g/L'+(b.primeKegs===false?', bouteilles seulement':'')+')':''}</p>
+    ${(a=>`<p style="margin:6px 0">Alcool final : <b>${fx(a.tot)} %</b> <span class="small muted">(${fx(a.base)} % ${a.meas?'mesuré':'prévu'}${a.add?' + '+fx(a.add,2)+' % de resucrage':''})</span> <button class="btn sm" data-act="setPrime" data-id="${b.id}">Modifier le sucre</button></p>`)(abvFinal(b,calc(b.recipe||{})))}${b.status!=='done'?`<div class="actions" style="margin-bottom:8px"><button class="btn sm" data-act="packMore" data-id="${b.id}">+ Ajouter un format</button></div>`:''}
     <p>Prête à boire le <b>${fD(b.readyDate)}</b> (${rel(b.readyDate)}).${b.status!=='done'?` <button class="btn sm" data-act="setReady" data-id="${b.id}">Modifier</button>`:''}</p>
     ${(()=>{if(b.status==='done')return'';const L=stk().filter(l=>l.brewId===b.id);
       if(!L.length&&packsOf(b).length)return `<div class="card" style="border-color:var(--warn);margin:10px 0"><b>Ce conditionnement n'est pas dans le stock de bière.</b><p class="small muted" style="margin:4px 0 8px">Il a pu être perdu lors d'une synchronisation. Tu peux le remettre en stock : ${esc(packsTxt(b))}.</p><button class="btn pri" data-act="packStock" data-id="${b.id}">Mettre en stock</button></div>`;
@@ -603,17 +612,19 @@ function brewCond(b,c){const r=b.recipe;const vol=num(b.packVolume)||num(b.volMe
    <div id="pkRows">${pkRow('fut30inox')}${pkRow('btl33')}</div>
    <div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm" id="pkAdd">+ Ajouter un format</button><span class="small muted" id="pkSum"></span></div>
    <div class="fr" style="margin-top:10px"><label class="f">CO₂ visé (volumes)<input id="pkCo2" inputmode="decimal" value="${fN(num(r.carb)||2.4)}"></label><label class="f">Température max de fermentation (°C)<input id="pkT" inputmode="decimal" value="${fN(num(r.packTemp)||num(r.ferm?.[0]?.temp)||20)}"></label></div>
+   <div class="fr" style="margin-top:10px;align-items:end"><label class="f">Sucre de resucrage (g/L)<input id="pkGL" inputmode="decimal" data-auto="1"></label><label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="pkKegs" checked style="width:auto"> Fûts resucrés aussi</label></div>
    <div class="note" id="pkCalc" style="margin-top:10px"></div>
    <label class="f" style="margin-top:10px">Jours avant d'être prête<input id="pkDays" inputmode="numeric" value="14"></label>
    <div class="actions" style="margin-top:12px"><button class="btn pri" data-act="pack" data-id="${b.id}">Valider le conditionnement</button></div></div>
-   <div><div class="note">En bouteilles, le sucre de refermentation se calcule tout seul. En fût, on carbonate plutôt au CO₂ : environ <b>${fx(Math.max(0,((num(r.carb)||2.4)-1.0)*0.75),1)} bar</b> à 4 °C pour ${fN(num(r.carb)||2.4)} volumes.</div></div></div>`}
+   <div><div class="note">Le sucre de resucrage se calcule tout seul d'après le CO₂ visé ; tu peux le remplacer par la quantité réellement mise. Il est compté dans le taux d'alcool final (≈ +0,065 % par g/L). Si tes fûts sont carbonatés au CO₂ plutôt que resucrés, décoche « Fûts resucrés aussi » : environ <b>${fx(Math.max(0,((num(r.carb)||2.4)-1.0)*0.75),1)} bar</b> à 4 °C pour ${fN(num(r.carb)||2.4)} volumes.</div></div></div>`}
 V.brassins.after=()=>{const f=()=>{if(!$('#pkCalc'))return;const v=num($('#pkVol')?.value),co=num($('#pkCo2')?.value),t=num($('#pkT')?.value);const P=pkRead();
-  const bl=P.filter(p=>!isKeg(p.format)).reduce((a,p)=>a+p.qty*(fmtOf(p.format)[2]||0),0),kl=P.filter(p=>isKeg(p.format)).reduce((a,p)=>a+p.qty*(fmtOf(p.format)[2]||0),0);const cs=carbSugar(co,t,bl);
+  const bl=P.filter(p=>!isKeg(p.format)).reduce((a,p)=>a+p.qty*(fmtOf(p.format)[2]||0),0),kl=P.filter(p=>isKeg(p.format)).reduce((a,p)=>a+p.qty*(fmtOf(p.format)[2]||0),0);const ks=!!$('#pkKegs')?.checked,sl=bl+(ks?kl:0);const cs=carbSugar(co,t,sl);
+  const gi=$('#pkGL');if(gi&&gi.dataset.auto)gi.value=fx(cs.gl,1);const gl=gi&&gi.value!==''?num(gi.value):cs.gl;
   $('#pkSum').textContent=P.length?`${fN(Math.round((bl+kl)*10)/10)} L sur ${fN(v)} L${v&&bl+kl>v+0.5?' : plus que le volume conditionné !':v-(bl+kl)>0.5?' · reste '+fN(Math.round((v-bl-kl)*10)/10)+' L':''}`:'';
-  $('#pkCalc').innerHTML=(kl?`Fûts : carbonatation au CO₂, environ <b>${fx(Math.max(0,(co-1.0)*0.75))} bar</b> à 4 °C pendant 5 à 7 jours.`:'')+(kl&&bl?'<br>':'')+(bl?`Bouteilles (${fN(Math.round(bl*10)/10)} L) : <b>${Math.round(cs.g)} g de sucre blanc</b> (${fx(cs.gl)} g/L) ou ${Math.round(cs.dextrose)} g de dextrose. CO₂ déjà dissous : ${fx(cs.resid,2)} vol.`:'')||'Indique le nombre de fûts et de bouteilles de chaque format.'};
+  $('#pkCalc').innerHTML=(kl&&!ks?`Fûts : carbonatation au CO₂, environ <b>${fx(Math.max(0,(co-1.0)*0.75))} bar</b> à 4 °C pendant 5 à 7 jours.<br>`:'')+(sl?`${ks&&kl?(bl?'Bouteilles et fûts':'Fûts'):'Bouteilles'} (${fN(Math.round(sl*10)/10)} L) : <b>${Math.round(gl*sl)} g de sucre blanc</b> (${fx(gl,1)} g/L) ou ${Math.round(gl*sl*1.05)} g de dextrose. CO₂ déjà dissous : ${fx(cs.resid,2)} vol.<br>Alcool : <b>+${fx(gl*PRIME_ABV,2)} %</b> avec le resucrage.`:'')||'Indique le nombre de fûts et de bouteilles de chaque format.'};
   const wire=()=>{$$('#pkRows .pk-row').forEach(r=>{$$('select,input',r).forEach(e=>e.oninput=e.onchange=f);const d=$('[data-pkdel]',r);d.onclick=()=>{r.remove();f()}})};
   const add=$('#pkAdd');if(add)add.onclick=()=>{const used=pkRead(true).map(p=>p.format);const nx=(FORMATS.find(x=>!used.includes(x[0]))||FORMATS[0])[0];$('#pkRows').insertAdjacentHTML('beforeend',pkRow(nx));wire();f()};
-  wire();['pkVol','pkCo2','pkT'].forEach(id=>{const e=$('#'+id);if(e)e.oninput=e.onchange=f});f();
+  wire();['pkVol','pkCo2','pkT','pkKegs'].forEach(id=>{const e=$('#'+id);if(e)e.oninput=e.onchange=f});const gi=$('#pkGL');if(gi)gi.oninput=()=>{delete gi.dataset.auto;f()};f();
   const bn=$('#bdNotes');if(bn){let tm;bn.oninput=()=>{clearTimeout(tm);tm=setTimeout(()=>{const b=byId('brews',R.a);if(!b)return;b.bdNotes=bn.value;b.bdNotesAt=Date.now();save();const st=$('#bdNotesSt');if(st)st.textContent='Enregistré'},600)};bn.onchange=bn.oninput}
   $$('[data-ingqty]').forEach(e=>e.onchange=()=>ingQtyChange(byId('brews',R.a),e.dataset.ingqty,e.value));
   $$('[data-inglot]').forEach(e=>e.onchange=()=>{const b=byId('brews',R.a);b.ingLots=b.ingLots||{};b.ingLots[e.dataset.inglot]=e.value.trim();save()});
@@ -1588,8 +1599,8 @@ const ACT={
  addReading:el=>readingForm(byId('brews',el.dataset.id)),
  delReading:el=>{const b=byId('brews',el.dataset.id);b.readings.splice(num(el.dataset.i),1);save();render()},
  pack:el=>{const b=byId('brews',el.dataset.id);const date=$('#pkDate').value||today();const list=pkRead();if(!list.length)return toast('Indique au moins un nombre de fûts ou de bouteilles');
-   const bl=list.filter(p=>!isKeg(p.format)).reduce((a,p)=>a+p.qty*(fmtOf(p.format)[2]||0),0),all=list.reduce((a,p)=>a+p.qty*(fmtOf(p.format)[2]||0),0);const cs=carbSugar(num($('#pkCo2').value),num($('#pkT').value),bl);
-   packApply(b,list,date);Object.assign(b,{status:'packaged',packDate:date,packVolume:num($('#pkVol').value)||Math.round(all*10)/10,packSugar:Math.round(cs.g),readyDate:addDays(date,num($('#pkDays').value)||14)});
+   const bl=list.filter(p=>!isKeg(p.format)).reduce((a,p)=>a+p.qty*(fmtOf(p.format)[2]||0),0),all=list.reduce((a,p)=>a+p.qty*(fmtOf(p.format)[2]||0),0);const ks=!!$('#pkKegs')?.checked,sl=ks?all:bl;const cs=carbSugar(num($('#pkCo2').value),num($('#pkT').value),sl);const gi=$('#pkGL');const gl=gi&&gi.value!==''?num(gi.value):cs.gl;
+   packApply(b,list,date);Object.assign(b,{status:'packaged',packDate:date,packVolume:num($('#pkVol').value)||Math.round(all*10)/10,packSugar:Math.round(gl*sl),primeGL:Math.round(gl*100)/100,primeKegs:ks,readyDate:addDays(date,num($('#pkDays').value)||14)});
    list.forEach(p=>{const n={id:uid(),beer:b.name,format:p.format,qty:p.qty,lot:b.lot||'',date,ddm:'',note:'',brewId:b.id};stk().push(n);stockMove(n,p.qty,'Conditionnement')});
    save();render();toast('Ajouté au stock : '+packsTxt(b))},
  packMore:el=>{const b=byId('brews',el.dataset.id);
@@ -1643,6 +1654,8 @@ const ACT={
      r.ferm.forEach((x,i)=>{x.days=diff(st[i],st[i+1])});
      d.dry.forEach(x=>{const v=fv(f,'h'+x.i);if(v&&r.hops[x.i])r.hops[x.i].time=Math.max(0,diff(b.date,v))});
      const ph=b.phase;if(ph&&ph.k==='garde'&&n>1)ph.since=st[1];toast('Dates mises à jour')}})},
+ setPrime:el=>{const b=byId('brews',el.dataset.id);openDlg({title:'Sucre de resucrage',body:`<div class="fr"><label class="f">Sucre (g/L)<input name="gl" inputmode="decimal" value="${esc(String(Math.round(primeGL(b)*100)/100).replace('.',','))}"></label><label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="k" ${b.primeKegs!==false?'checked':''} style="width:auto"> Fûts resucrés aussi</label></div><p class="small muted">≈ +0,065 % d'alcool par g/L de sucre blanc.</p>`,
+   onSubmit:f=>{const gl=num(fv(f,'gl'));const k=f.elements.k.checked;const L=packsOf(b).filter(p=>k||!isKeg(p.format)).reduce((a,p)=>a+num(p.qty)*(fmtOf(p.format)[2]||0),0);b.primeGL=gl;b.primeKegs=k;if(L)b.packSugar=Math.round(gl*L);toast('Alcool final : '+fx(abvFinal(b,calc(b.recipe||{})).tot)+' %')}})},
  cliY:el=>{ui.cliY=el.dataset.v;render()},
  cliSuivi:el=>{const c=byId('clients',el.dataset.id),t=$('#cliSuivi').value.trim();if(!t)return toast('Écris la note de suivi');c.suivis=c.suivis||[];c.suivis.push({ts:Date.now(),texte:t});save();render()},
  editClient:el=>clientForm(byId('clients',el.dataset.id)),
