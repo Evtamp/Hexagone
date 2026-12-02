@@ -99,7 +99,7 @@ h3{font-size:15px;margin:0}
 #sigPad .sig-hint{position:absolute;left:0;right:0;bottom:24%;text-align:center;color:#c9c0b4;font-size:20px;pointer-events:none;border-top:1px solid #e8e0d4;margin:0 10%;padding-top:6px}
 #sigPad .sig-f{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#sigPad .sig-f .sp{flex:1}
 .sign .sig-cli{display:flex;flex-direction:column;gap:4px;height:auto;min-height:90px}.sig-cli img{max-width:100%;max-height:70px;object-fit:contain;align-self:flex-start}
-.rc-row{display:grid;grid-template-columns:2.2fr 1fr .9fr 1.2fr 1.3fr 1.2fr auto;gap:8px;align-items:end;padding:8px 0;border-bottom:1px solid var(--line)}
+.rc-row{display:grid;grid-template-columns:2.2fr 1fr .9fr 1.2fr 1.3fr .8fr 1.2fr auto;gap:8px;align-items:end;padding:8px 0;border-bottom:1px solid var(--line)}
 @media(max-width:700px){.rc-row{grid-template-columns:1fr 1fr 1fr}.rc-row .rc-n{grid-column:1/-1}}
 #dlg:has(#rcRows){width:min(1000px,96vw);max-width:none}
 html.locked body>*:not(#login):not(script){visibility:hidden}
@@ -512,7 +512,35 @@ function ingLotOf(b,n){const L=b.ingLots||{};if(L[ingKey(n)]!=null)return L[ingK
 function brewIngHtml(b){const N=brewNeeds(b);if(!N.length)return '';const fams=['Malts','Houblons','Levures','Autres'];
   return `<h2 style="margin-bottom:10px">Ingrédients et lots</h2><div class="card" style="margin-bottom:16px"><table class="tbl ing-lots"><tr><th>Ingrédient</th><th class="n">Quantité</th><th>N° de lot</th></tr>
    ${fams.map(f=>N.filter(n=>n.fam===f).map(n=>`<tr><td>${esc(n.name)}<div class="small muted">${f}</div></td><td class="n" style="white-space:nowrap"><input data-ingqty="${esc(ingKey(n))}" inputmode="decimal" value="${esc(String(Math.round(n.qty*1000)/1000).replace('.',','))}" style="width:80px;text-align:right"> ${esc(n.unit)}${n.plan!=null&&Math.abs(n.plan-n.qty)>1e-9?`<div class="small muted">recette : ${fN(Math.round(n.plan*1000)/1000)}</div>`:''}</td><td><input data-inglot="${esc(ingKey(n))}" value="${esc(ingLotOf(b,n))}" placeholder="lot" style="min-width:90px"></td></tr>`).join('')).join('')}</table>
-   <p class="small muted" style="margin-top:6px">Le lot vient du grenier ; tu peux le corriger ici, il reste enregistré avec ce brassin. Tu peux aussi corriger la quantité réellement utilisée${b.deducted?' : on te proposera de remettre ou d\'enlever la différence du grenier':''}.</p></div>`}
+   <p class="small muted" style="margin-top:6px">Le lot vient du grenier ; tu peux le corriger ici, il reste enregistré avec ce brassin. Tu peux aussi corriger la quantité réellement utilisée${b.deducted?' : on te proposera de remettre ou d\'enlever la différence du grenier':''}.</p>
+   ${b.status!=='done'?`<div class="actions" style="margin-top:8px"><button class="btn sm" data-act="brewAddIng" data-id="${b.id}">+ Ajouter un ingrédient</button></div>`:''}</div>`}
+/* ajout d'un ingrédient à un brassin (hors recette) */
+function brewAddIng(b){const names=[...new Set([...S.ingredients.map(i=>i.name),...LIB.malts.map(x=>x[0]),...LIB.hops.map(x=>x[0]),...LIB.yeasts.map(x=>x[0])])];
+  openDlg({title:'Ajouter un ingrédient au brassin',submit:'Ajouter',body:`
+   <label class="f">Ingrédient<input name="name" list="dl-bai" required placeholder="ex. Amarillo"></label><datalist id="dl-bai">${names.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+   <div class="fr"><label class="f">Famille<select name="fam">${optH(['Malts','Houblons','Levures','Autres'],'Autres')}</select></label><label class="f">Quantité<input name="qty" inputmode="decimal"></label><label class="f">Unité<select name="unit">${optH(UNITS,'g')}</select></label></div>
+   <div class="fr" id="baiHop"><label class="f">Utilisation<select name="use">${optH(HOP_USE,'boil')}</select></label><label class="f" id="baiT">Temps (min)<input name="time" inputmode="numeric" value="0"></label><label class="f">% AA<input name="aa" inputmode="decimal"></label></div>
+   <label class="f">N° de lot<input name="lot"></label>
+   <div id="baiOut"></div>`,
+   onOpen:f=>{const E=f.elements;const upd=()=>{const it=findIng(E.name.value),hop=E.fam.value==='Houblons';$('#baiHop',f).style.display=hop?'':'none';
+      $('#baiT',f).firstChild.textContent=E.use.value==='dry'?'Jour après le brassage':'Temps (min)';
+      const now=b.deducted&&!(hop&&E.use.value==='dry');
+      $('#baiOut',f).innerHTML=it?(now?`<label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="out" checked style="width:auto"> Sortir du grenier (en stock : ${fN(num(it.qty))} ${esc(it.unit)})</label>`:`<p class="small muted">${hop&&E.use.value==='dry'?'Il sortira du grenier au moment du dry hop.':'Il sortira du grenier avec les autres ingrédients à la fin du jour de brassage.'}</p>`):(E.name.value?'<p class="small muted">Absent du grenier : rien ne sera sorti du stock.</p>':'')};
+     E.name.onchange=()=>{const it=findIng(E.name.value),n=norm(E.name.value);const fam=it?it.family:LIB.malts.some(x=>norm(x[0])===n)?'Malts':LIB.hops.some(x=>norm(x[0])===n)?'Houblons':LIB.yeasts.some(x=>norm(x[0])===n)?'Levures':'';
+       if(fam&&['Malts','Houblons','Levures','Autres'].includes(fam))E.fam.value=fam;E.unit.value=it?it.unit:fam==='Malts'?'kg':fam==='Houblons'?'g':fam==='Levures'?'sachet':E.unit.value;
+       const lh=LIB.hops.find(x=>norm(x[0])===n);if(!E.aa.value&&(it&&it.aa||lh))E.aa.value=String(it&&it.aa||lh[1]).replace('.',',');if(it&&it.lot&&!E.lot.value)E.lot.value=it.lot;upd()};
+     f.oninput=f.onchange=e=>{if(e&&e.target===E.name)return;upd()};upd()},
+   onSubmit:f=>{const name=fv(f,'name'),q=num(fv(f,'qty')),fam=fv(f,'fam'),unit=fv(f,'unit'),use=fv(f,'use');if(!name||!(q>0)){toast('Indique l\'ingrédient et la quantité');return false}
+    const r=b.recipe=b.recipe||{};let key;
+    if(fam==='Malts'){const kg=conv(q,unit,'kg');if(kg==null){toast('Pour un malt, indique des kg ou des g');return false}(r.malts=r.malts||[]).push({name,kg:Math.round(kg*1000)/1000,ebc:(LIB.malts.find(x=>norm(x[0])===norm(name))||[])[1]||(findIng(name)||{}).ebc||'',added:true});key=norm(name)+'|kg'}
+    else if(fam==='Houblons'){const g=conv(q,unit,'g');if(g==null){toast('Pour un houblon, indique des g ou des kg');return false}(r.hops=r.hops||[]).push({name,g:Math.round(g*10)/10,use,time:num(fv(f,'time')),aa:fv(f,'aa')===''?'':num(fv(f,'aa')),added:true});key=norm(name)+'|g'}
+    else{(r.others=r.others||[]).push({name,qty:q,unit,added:true});key=norm(name)+'|'+unit}
+    b.ingLots=b.ingLots||{};if(fv(f,'lot'))b.ingLots[key]=fv(f,'lot');
+    if(b.ingQty&&b.ingQty[key]!=null&&b.ingQty[key]!==''){b.ingQty[key]=num(b.ingQty[key])+(key.endsWith('|kg')&&fam==='Malts'?conv(q,unit,'kg'):key.endsWith('|g')&&fam==='Houblons'?conv(q,unit,'g'):q)}
+    const it=findIng(name),cb=f.elements.out;let msg='';
+    if(it&&cb&&cb.checked){const c=conv(q,unit,it.unit);if(c!=null){const d=-Math.min(c,num(it.qty));it.qty=Math.max(0,num(it.qty)+d);logMove(it.name,d,it.unit,'Ajout brassin '+(b.lot||b.name));msg=' · '+fN(Math.round(-d*1000)/1000)+' '+it.unit+' sorti(s) du grenier'}
+      if(fam==='Houblons'&&use==='dry'){}}
+    toast(name+' ajouté au brassin'+msg)}})}
 /* correction d'une quantité d'ingrédient dans un brassin ; si le grenier a déjà été déduit, propose d'ajuster le stock */
 function ingQtyChange(b,key,val){const n=brewNeeds(b).find(x=>ingKey(x)===key);if(!n)return;const nv=Math.max(0,Math.round(num(val)*1000)/1000),dl=Math.round((nv-n.qty)*1000)/1000;if(!dl)return render();
   b.ingQty=b.ingQty||{};b.ingQty[key]=nv;save();
@@ -658,6 +686,30 @@ V.recettes.after=()=>{if(R.a!=='edit'||!ui.draft)return;updStats();
     if(k==='systemId'&&e.type==='change'){const s=byId('equipment',r.systemId);if(s){r.volume=s.volume||r.volume;r.efficiency=s.efficiency||r.efficiency;r.boil=s.boil||r.boil;render();return}}
     if(/hops\.\d+\.use/.test(k)&&e.type==='change'){render();return}
     updStats()}};
+/* copie d'une recette mise au volume du brassin */
+function recipeSnap(r,vol){const snap=JSON.parse(JSON.stringify(r));vol=num(vol)||num(r.volume);const k=vol/(num(r.volume)||vol);if(Math.abs(k-1)>1e-6){(snap.malts||[]).forEach(m=>m.kg=Math.round(num(m.kg)*k*1000)/1000);(snap.hops||[]).forEach(h=>h.g=Math.round(num(h.g)*k*10)/10);(snap.others||[]).forEach(o=>o.qty=Math.round(num(o.qty)*k*100)/100);if(snap.yeast)snap.yeast.qty=Math.ceil(num(snap.yeast.qty)*k*2)/2;snap.volume=vol}return snap}
+/* ce que le jour de brassage sort du grenier (sans les dry hops pas encore faits) */
+function baseNeeds(b){const DR={};(brewRec(b).hops||[]).filter(h=>h.use==='dry'&&h.name&&!h.dhOut).forEach(h=>{const k=norm(h.name)+'|g';DR[k]=(DR[k]||0)+num(h.g)});const m={};brewNeeds(b).forEach(n=>{const k=norm(n.name)+'|'+n.unit;m[k]={...n,qty:Math.max(0,n.qty-(DR[k]||0))}});return m}
+/* nouvelle recette du brassin en gardant ce qui a déjà été fait (dry hops faits, dates de phase, corrections) */
+function brewResnap(b,r){const old=b.recipe||{},nw=recipeSnap(r,b.volume||r.volume);
+  const od=(old.hops||[]).filter(h=>h.use==='dry'),nd=(nw.hops||[]).filter(h=>h.use==='dry');
+  nd.forEach((h,j)=>{const o=od.find(x=>norm(x.name)===norm(h.name)&&!x._t)||od[j];if(!o||o._t)return;o._t=1;if(o.dhDone||o.dhOut){['gUsed','dhDone','dhOut'].forEach(k=>{if(o[k]!=null)h[k]=o[k]});h.time=o.time}else if(b.phase)h.time=o.time});
+  od.forEach(x=>{delete x._t});
+  ['malts','hops','others'].forEach(k=>(old[k]||[]).filter(x=>x.added).forEach(x=>{(nw[k]=nw[k]||[]).push(JSON.parse(JSON.stringify(x)))}));
+  if(b.phase&&b.phase.k==='garde'&&old.ferm&&old.ferm[0]&&nw.ferm&&nw.ferm[0])nw.ferm[0].days=old.ferm[0].days;
+  const P0={},P1={};needsOf(old).forEach(n=>P0[norm(n.name)+'|'+n.unit]=n.qty);needsOf(nw).forEach(n=>P1[norm(n.name)+'|'+n.unit]=n.qty);
+  const Q={};Object.entries(b.ingQty||{}).forEach(([k,v])=>{if(P0[k]!=null&&P1[k]!=null&&Math.abs(P0[k]-P1[k])<1e-9)Q[k]=v});
+  return {recipe:nw,ingQty:Q}}
+function recipeSyncDlg(r){const L=S.brews.filter(b=>b.recipeId===r.id&&['planned','fermenting'].includes(b.status));if(!L.length)return;
+  const plan=L.map(b=>{const nx={...b,...brewResnap(b,r)};const a=baseNeeds(b),c=baseNeeds(nx);const diffs=[];
+    if(b.deducted)new Set([...Object.keys(a),...Object.keys(c)]).forEach(k=>{const d=Math.round(((c[k]?c[k].qty:0)-(a[k]?a[k].qty:0))*1000)/1000;if(d)diffs.push({n:(c[k]||a[k]),d})});return {b,nx,diffs}});
+  openDlg({title:'Mettre à jour les brassins en cours ?',submit:'Mettre à jour',
+   body:`<p class="small muted" style="margin-bottom:8px">Ces brassins suivent la recette « ${esc(r.name)} ». Les dry hops déjà faits et les dates de phase sont conservés.</p>
+    ${plan.map((p,i)=>`<div class="card" style="margin-top:8px;padding:10px 12px"><label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="b${i}" checked style="width:auto"> <b>${esc(p.b.lot||'')} · ${fD(p.b.date)}</b> <span class="badge">${(ST[brewStatus(p.b)]||[''])[0]}</span></label>
+     ${p.diffs.length?`<p class="small" style="margin-top:6px">Ingrédients déjà sortis du grenier : ${p.diffs.map(x=>`${esc(x.n.name)} ${x.d>0?'+':''}${fN(x.d)} ${esc(x.n.unit)}`).join(', ')}</p><label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="g${i}" checked style="width:auto"> Ajuster le grenier (enlever les ajouts, remettre les retraits)</label>`:''}</div>`).join('')}`,
+   onSubmit:f=>{let n=0;const mv=[];plan.forEach((p,i)=>{if(!f.elements['b'+i].checked)return;Object.assign(p.b,p.nx);n++;
+     if(p.diffs.length&&f.elements['g'+i]&&f.elements['g'+i].checked)p.diffs.forEach(x=>{const it=findIng(x.n.name);if(!it)return;const c=conv(Math.abs(x.d),x.n.unit,it.unit);if(c==null)return;const dl=x.d>0?-Math.min(c,num(it.qty)):c;it.qty=Math.max(0,num(it.qty)+dl);logMove(it.name,dl,it.unit,'Recette modifiée · brassin '+(p.b.lot||''));mv.push(it.name)})});
+    toast(n+' brassin(s) mis à jour'+(mv.length?' · grenier ajusté':''))}})}
 function saveDraft(){const r=ui.draft;if(!r.name.trim()){toast('Donne un nom à la recette');return false}
   const clean=JSON.parse(JSON.stringify(r));delete clean._for;
   ['malts','hops','others'].forEach(k=>clean[k]=clean[k].filter(x=>String(x.name||'').trim()));
@@ -1429,6 +1481,7 @@ const optH=(arr,sel)=>arr.map(v=>Array.isArray(v)?`<option value="${esc(v[0])}" 
 const rcRow=(x={})=>`<div class="rc-row"><label class="f rc-n">Article<input class="rc-name" list="dl-rc" value="${esc(x.name||'')}" placeholder="ex. Malt Pilsner"></label>
   <label class="f">Quantité<input class="rc-q" inputmode="decimal" value="${x.qty?fN(x.qty):''}"></label><label class="f">Unité<select class="rc-u">${optH(UNITS,x.unit||'kg')}</select></label>
   <label class="f">Lot<input class="rc-lot" value="${esc(x.lot||'')}"></label><label class="f">DDM<input type="date" class="rc-ddm" value="${esc(x.ddm||'')}"></label>
+  <label class="f">% AA<input class="rc-aa" inputmode="decimal" value="${esc(x.aa!=null?String(x.aa).replace('.',','):'')}" placeholder="houblon"></label>
   <label class="f">Famille<select class="rc-f">${optH(FAMILIES,x.family||'Malts')}</select></label><button type="button" class="btn sm rc-del" aria-label="Retirer la ligne">✕</button></div>`;
 function recepForm(){const shop=S.shopping.filter(x=>!x.done);
   openDlg({title:'Réception de commande',submit:'Entrer en stock',body:`
@@ -1440,18 +1493,18 @@ function recepForm(){const shop=S.shopping.filter(x=>!x.done);
    <div class="actions" style="margin-top:10px"><button type="button" class="btn sm" id="rcAdd">+ Ajouter une ligne</button>${shop.length?`<button type="button" class="btn sm" id="rcShop">Reprendre la liste de courses (${shop.length})</button>`:''}</div>`,
    onOpen:f=>{const box=$('#rcRows',f);
      const wire=()=>$$('.rc-row',box).forEach(r=>{$('.rc-del',r).onclick=()=>{r.remove();if(!$('.rc-row',box))box.insertAdjacentHTML('beforeend',rcRow()),wire()};
-       const n=$('.rc-name',r);n.onchange=()=>{const it=findIng(n.value);if(it){$('.rc-u',r).value=it.unit;$('.rc-f',r).value=it.family||'Autres'}else{const fam=LIB.malts.some(x=>norm(x[0])===norm(n.value))?'Malts':LIB.hops.some(x=>norm(x[0])===norm(n.value))?'Houblons':LIB.yeasts.some(x=>norm(x[0])===norm(n.value))?'Levures':'';if(fam)$('.rc-f',r).value=fam}}});
+       const n=$('.rc-name',r);n.onchange=()=>{const it=findIng(n.value),aa=$('.rc-aa',r),lh=LIB.hops.find(x=>norm(x[0])===norm(n.value));if(aa&&!aa.value&&(it&&it.aa||lh))aa.value=String(it&&it.aa||lh[1]).replace('.',',');if(it){$('.rc-u',r).value=it.unit;$('.rc-f',r).value=it.family||'Autres'}else{if(lh)$('.rc-u',r).value='g';const fam=LIB.malts.some(x=>norm(x[0])===norm(n.value))?'Malts':LIB.hops.some(x=>norm(x[0])===norm(n.value))?'Houblons':LIB.yeasts.some(x=>norm(x[0])===norm(n.value))?'Levures':'';if(fam)$('.rc-f',r).value=fam}}});
      $('#rcAdd',f).onclick=()=>{box.insertAdjacentHTML('beforeend',rcRow());wire();$$('.rc-name',box).pop().focus()};
      const sh=$('#rcShop',f);if(sh)sh.onclick=()=>{$$('.rc-row',box).filter(r=>!$('.rc-name',r).value.trim()).forEach(r=>r.remove());
-       shop.forEach(x=>{const it=findIng(x.name);box.insertAdjacentHTML('beforeend',rcRow({name:x.name,qty:num(x.qty),unit:x.unit,family:it?it.family:(x.fam||'Autres')}))});wire();sh.remove()};
+       shop.forEach(x=>{const it=findIng(x.name);box.insertAdjacentHTML('beforeend',rcRow({name:x.name,qty:num(x.qty),unit:x.unit,aa:it&&it.aa?it.aa:undefined,family:it?it.family:(x.fam||'Autres')}))});wire();sh.remove()};
      wire()},
    onSubmit:f=>{const date=fv(f,'date')||today(),sup=fv(f,'supplier'),ref=fv(f,'ref');const note='Réception'+(sup?' '+sup:'')+(ref?' '+ref:'');
-     const L=$$('#rcRows .rc-row',f).map(r=>({name:$('.rc-name',r).value.trim(),qty:num($('.rc-q',r).value),unit:$('.rc-u',r).value,lot:$('.rc-lot',r).value.trim(),ddm:$('.rc-ddm',r).value,family:$('.rc-f',r).value})).filter(x=>x.name&&x.qty>0);
+     const L=$$('#rcRows .rc-row',f).map(r=>({name:$('.rc-name',r).value.trim(),qty:num($('.rc-q',r).value),unit:$('.rc-u',r).value,lot:$('.rc-lot',r).value.trim(),ddm:$('.rc-ddm',r).value,aa:$('.rc-aa',r).value.trim()===''?'':num($('.rc-aa',r).value),family:$('.rc-f',r).value})).filter(x=>x.name&&x.qty>0);
      if(!L.length){toast('Indique au moins un article et sa quantité');return false}
      let add=0,upd=0;L.forEach(x=>{const it=findIng(x.name);
        if(it){const c=conv(x.qty,x.unit,it.unit);if(c==null){toast(`${x.name} : unité ${x.unit} incompatible avec ${it.unit} dans le grenier`);return}
-         it.qty=Math.round((num(it.qty)+c)*1000)/1000;if(x.lot)it.lot=x.lot;if(x.ddm)it.ddm=x.ddm;if(sup)it.supplier=sup;S.moves.unshift({id:uid(),date,name:it.name,delta:c,unit:it.unit,note:note+(x.lot?' · lot '+x.lot:'')});upd++}
-       else{const lib=LIB.malts.find(m=>norm(m[0])===norm(x.name));S.ingredients.push({id:uid(),name:x.name,family:x.family,qty:x.qty,unit:x.unit,alert:0,ebc:lib?lib[1]:'',extract:lib?lib[2]:'',aa:'',lot:x.lot,ddm:x.ddm,supplier:sup});
+         it.qty=Math.round((num(it.qty)+c)*1000)/1000;if(x.lot)it.lot=x.lot;if(x.ddm)it.ddm=x.ddm;if(x.aa!=='')it.aa=x.aa;if(sup)it.supplier=sup;S.moves.unshift({id:uid(),date,name:it.name,delta:c,unit:it.unit,note:note+(x.lot?' · lot '+x.lot:'')});upd++}
+       else{const lib=LIB.malts.find(m=>norm(m[0])===norm(x.name));S.ingredients.push({id:uid(),name:x.name,family:x.family,qty:x.qty,unit:x.unit,alert:0,ebc:lib?lib[1]:'',extract:lib?lib[2]:'',aa:x.aa!==''?x.aa:((LIB.hops.find(m=>norm(m[0])===norm(x.name))||[])[1]||''),lot:x.lot,ddm:x.ddm,supplier:sup});
          S.moves.unshift({id:uid(),date,name:x.name,delta:x.qty,unit:x.unit,note:note+(x.lot?' · lot '+x.lot:'')});add++}
        S.shopping=S.shopping.filter(s=>s.done||norm(s.name)!==norm(x.name))});
      S.moves=S.moves.slice(0,300);toast(`${upd} article(s) complété(s), ${add} créé(s)`)}})}
@@ -1501,7 +1554,7 @@ function brewForm(b,recipeId){const isNew=!b;if(!S.recipes.length){toast('Crée 
        $('#bInfo',f).innerHTML=`<div class="note">Brassage ${fD(tmp.date)} → fin de fermentation ${fD(d.fermEnd)}${d.dry.length?' · dry hop '+d.dry.map(x=>fD(x.date)).join(', '):''}</div>`+(clash?`<div class="note warn" style="margin-top:8px">Ce fermenteur est pris par ${esc(clash.name)} (${fD(clash.date)} → ${fD(brewDates(clash).fermEnd)}).</div>`:'')+(miss.length?`<div class="note warn" style="margin-top:8px">Manque au grenier : ${miss.map(x=>`${esc(x.name)} ${fN(x.missing)} ${esc(x.unit)}`).join(', ')}</div>`:needsOf(r).length?'<div class="note ok" style="margin-top:8px">Le grenier couvre ce brassin.</div>':'')};
      f.elements.volume.oninput=()=>{delete f.elements.volume.dataset.auto};if(isNew)f.elements.volume.dataset.auto=1;f.oninput=f.onchange=upd;upd()},
    onSubmit:f=>{const r=byId('recipes',fv(f,'recipeId'));const vol=num(fv(f,'volume'))||num(r.volume);
-     const snap=JSON.parse(JSON.stringify(r));const k=vol/(num(r.volume)||vol);if(Math.abs(k-1)>1e-6){snap.malts.forEach(m=>m.kg=Math.round(num(m.kg)*k*1000)/1000);snap.hops.forEach(h=>h.g=Math.round(num(h.g)*k*10)/10);snap.others.forEach(o=>o.qty=Math.round(num(o.qty)*k*100)/100);snap.yeast.qty=Math.ceil(num(snap.yeast.qty)*k*2)/2;snap.volume=vol}
+     const snap=recipeSnap(r,vol);
      if(isNew){const nb={id:uid(),recipeId:r.id,name:r.name,lot:nextLot(fv(f,'date')),date:fv(f,'date')||today(),fermId:fv(f,'fermId'),volume:vol,status:'planned',recipe:snap,readings:[],checks:{}};S.brews.push(nb);toast('Brassin '+nb.lot+' planifié');setTimeout(()=>go('/brassins/'+nb.id))}
      else Object.assign(b,{recipeId:r.id,name:r.name,date:fv(f,'date'),fermId:fv(f,'fermId'),volume:vol,recipe:b.status==='planned'?snap:b.recipe})}})}
 function readingForm(b){openDlg({title:'Nouveau relevé',body:`<div class="fr"><label class="f">Date<input type="date" name="date" value="${today()}"></label><label class="f">Densité<input name="sg" inputmode="decimal" placeholder="1,012" autofocus></label><label class="f">Température (°C)<input name="temp" inputmode="decimal"></label></div><label class="f">Note<input name="note" placeholder="goût, aspect…"></label>`,
@@ -1577,6 +1630,7 @@ const ACT={
    onOpen:f=>{f.elements.j.oninput=()=>{const j=num(f.elements.j.value);if(b.packDate&&f.elements.j.value!=='')f.elements.d.value=addDays(b.packDate,j)};f.elements.d.oninput=()=>{if(b.packDate&&f.elements.d.value)f.elements.j.value=diff(b.packDate,f.elements.d.value)}},
    onSubmit:f=>{const d=fv(f,'d');if(!d){toast('Choisis une date');return false}b.readyDate=d;toast('Prête le '+fD(d))}})},
  dryDone:el=>{const b=byId('brews',el.dataset.id);const x=brewDates(b).dry.find(y=>String(y.i)===el.dataset.v);if(x)dhForm(b,dhDoneOf(b,x)||today(),x.i)},
+ brewAddIng:el=>brewAddIng(byId('brews',el.dataset.id)),
  cliY:el=>{ui.cliY=el.dataset.v;render()},
  cliSuivi:el=>{const c=byId('clients',el.dataset.id),t=$('#cliSuivi').value.trim();if(!t)return toast('Écris la note de suivi');c.suivis=c.suivis||[];c.suivis.push({ts:Date.now(),texte:t});save();render()},
  editClient:el=>clientForm(byId('clients',el.dataset.id)),
@@ -1600,7 +1654,7 @@ const ACT={
  add:el=>{const r=ui.draft;const L=getPath(r,el.dataset.list);const tpl={malts:{name:'',kg:'',ebc:'',extract:''},hops:{name:'',g:'',aa:'',use:'boil',time:60},others:{name:'',qty:'',unit:'g',when:'boil'},'mash.steps':{name:'Palier',temp:'',min:''},ferm:{name:'Étape',temp:'',days:''}}[el.dataset.list];L.push({...tpl});render();
    const ins=$$(`[data-k^="${el.dataset.list}.${L.length-1}."]`);if(ins[0])ins[0].focus()},
  rm:el=>{getPath(ui.draft,el.dataset.list).splice(num(el.dataset.i),1);render()},
- saveRecipe:()=>{const was=R.b;const r=saveDraft();if(r){toast('Recette enregistrée');go('/recettes/edit/'+r.id)}},
+ saveRecipe:()=>{const was=R.b;const r=saveDraft();if(r){toast('Recette enregistrée');go('/recettes/edit/'+r.id);setTimeout(()=>recipeSyncDlg(r),80)}},
  delRecipe:()=>{if(!confirm('Supprimer cette recette ? (les brassins déjà lancés sont conservés)'))return;S.recipes=S.recipes.filter(x=>x.id!==R.b);ui.draft=null;save();go('/recettes')},
  dupRecipe:()=>{const r=saveDraft();if(!r)return;const c=JSON.parse(JSON.stringify(r));c.id=uid();c.name+=' (copie)';S.recipes.push(c);save();go('/recettes/edit/'+c.id)},
  brewRecipe:()=>{const r=saveDraft();if(r)brewForm(null,r.id)},
