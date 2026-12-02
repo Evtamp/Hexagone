@@ -53,6 +53,7 @@ nav.bottom a.on{color:var(--accent)}
 .menu-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.menu-grid a{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--line);border-radius:var(--radius);text-decoration:none;color:var(--ink);font-weight:650;background:#fff}.menu-grid a .i{color:var(--accent)}
 .lines-ed .ln,.ln-h{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1.3fr) 72px minmax(0,1.2fr) 92px minmax(0,1.6fr) 36px;gap:8px;align-items:center;margin-bottom:8px}
 .ln-h{margin-bottom:4px;font-size:12px;font-weight:600;color:var(--muted)}
+dialog:has(#invT){width:min(900px,calc(100vw - 24px))}
 dialog:has(#lnBox){width:min(1100px,calc(100vw - 24px))}
 @media (max-width:900px){.ln-h{display:none}.lines-ed .ln{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;padding-bottom:10px;margin-bottom:10px;border-bottom:1px dashed var(--line)}.lines-ed .ln>:nth-child(1){grid-column:1/3;grid-row:1}.lines-ed .ln>:nth-child(7){grid-column:3;grid-row:1}.lines-ed .ln>:nth-child(2){grid-column:1;grid-row:2}.lines-ed .ln>:nth-child(3){grid-column:2/4;grid-row:2}.lines-ed .ln>:nth-child(4){grid-column:1;grid-row:3}.lines-ed .ln>:nth-child(5){grid-column:2/4;grid-row:3}.lines-ed .ln>:nth-child(6){grid-column:1/4;grid-row:4}}
 .doc{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:28px;max-width:820px}
@@ -731,7 +732,7 @@ function saveDraft(){const r=ui.draft;if(!r.name.trim()){toast('Donne un nom à 
 V.grenier=()=>{const q=norm(ui.q);const items=S.ingredients.filter(i=>(ui.fam==='Tous'||i.family===ui.fam)&&(!q||norm(i.name).includes(q))).sort((a,b)=>isLow(b)-isLow(a)||a.name.localeCompare(b.name));
   const counts={Tous:S.ingredients.length};FAMILIES.forEach(f=>counts[f]=S.ingredients.filter(i=>i.family===f).length);
   const can=S.recipes.map(r=>({r,miss:check(needsOf(r)).filter(x=>x.missing>1e-6)}));
-  return `<div class="head"><div><div class="kicker">${S.ingredients.length} ingrédient(s)</div><h1>Mon grenier</h1></div><div class="actions"><a class="btn" href="#/courses">Liste de courses</a><button class="btn" data-act="recep">Réception de commande</button><button class="btn pri" data-act="newIng">Ajouter au grenier</button></div></div>
+  return `<div class="head"><div><div class="kicker">${S.ingredients.length} ingrédient(s)</div><h1>Mon grenier</h1></div><div class="actions"><a class="btn" href="#/courses">Liste de courses</a><button class="btn" data-act="invIng">Inventaire</button><button class="btn" data-act="recep">Réception de commande</button><button class="btn pri" data-act="newIng">Ajouter au grenier</button></div></div>
   <div class="two"><div>
    <input id="q" placeholder="Rechercher…" value="${esc(ui.q)}" style="margin-bottom:10px">
    <div class="chips" style="margin-bottom:12px">${['Tous',...FAMILIES].map(f=>`<button class="chip ${ui.fam===f?'on':''}" data-act="fam" data-v="${f}">${f} · ${counts[f]}</button>`).join('')}</div>
@@ -995,7 +996,7 @@ V.stock=()=>{const all=stk().filter(l=>num(l.qty)>0);const f=ui.sf||'Tous';
   const list=all.filter(l=>f==='Tous'||(f==='En cave'?!!enCave(l):f==='Prêtes'?!enCave(l):(f==='Fûts')===isKeg(l.format)));
   const cv=all.filter(l=>enCave(l)),Tc=stockTotals(cv);
   const beers=[...new Set(list.map(l=>l.beer))].sort((a,b)=>a.localeCompare(b));const T=stockTotals(all);
-  return `<div class="head"><div><div class="kicker">${totTxt(T)}${T.L?' · '+fN(Math.round(T.L))+' L':''}</div><h1>Stock de bière</h1></div><div class="actions"><button class="btn pri" data-act="newStock">Entrée en stock</button></div></div>
+  return `<div class="head"><div><div class="kicker">${totTxt(T)}${T.L?' · '+fN(Math.round(T.L))+' L':''}</div><h1>Stock de bière</h1></div><div class="actions"><button class="btn" data-act="invBeer">Inventaire</button><button class="btn" data-act="outBulk">Sortie de stock</button><button class="btn pri" data-act="newStock">Entrée en stock</button></div></div>
   ${cv.length?`<div class="fr" style="margin-bottom:12px"><div class="stat click" data-act="sf" data-v="En cave" style="cursor:pointer"><b>${totTxt(Tc)}</b><span>En cave (pas encore prêtes) · ${fN(Math.round(Tc.L))} L</span></div><div class="stat click" data-act="sf" data-v="Prêtes" style="cursor:pointer"><b>${(r=>r.length?totTxt(stockTotals(r)):'0')(all.filter(l=>!enCave(l)))}</b><span>Prêtes à vendre</span></div></div>`:''}
   <div class="chips" style="margin-bottom:14px">${['Tous','Bouteilles','Fûts','En cave','Prêtes'].map(x=>`<button class="chip ${f===x?'on':''}" data-act="sf" data-v="${x}">${x}${x==='En cave'&&cv.length?' ('+cv.length+')':''}</button>`).join('')}</div>
   ${beers.length?`<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));align-items:start">${beers.map(be=>{const L=list.filter(l=>l.beer===be).sort((a,b)=>(a.format+a.date)<(b.format+b.date)?-1:1);const t=stockTotals(L);
@@ -1019,6 +1020,37 @@ function stockForm(l){const isNew=!l;l=l||{beer:'',format:'btl33',qty:'',lot:'',
      if(isNew){const ex=stk().find(x=>x.beer===o.beer&&x.format===o.format&&(x.lot||'')===o.lot);if(ex){ex.qty=num(ex.qty)+o.qty;stockMove(ex,o.qty,'Entrée')}else{const n={id:uid(),...o};stk().push(n);stockMove(n,o.qty,'Entrée')}}
      else{if(o.qty!==num(l.qty))stockMove({...l,...o},o.qty-num(l.qty),'Correction');Object.assign(l,o)}
      save();toast('Stock mis à jour')}})}
+/* ---------- sortie de stock en masse ---------- */
+function outBulk(){const L=stk().filter(l=>num(l.qty)>0).sort((a,b)=>(a.beer+a.format+(a.lot||'')).localeCompare(b.beer+b.format+(b.lot||'')));if(!L.length)return toast('Aucune bière en stock');
+  const opts=`<option value="">— choisir —</option>`+L.map(l=>`<option value="${l.id}">${esc(l.beer)} · ${esc(fmtOf(l.format)[1])}${l.lot?' · lot '+esc(l.lot):''} (${fN(num(l.qty))})</option>`).join('');
+  const row=()=>`<div class="fr ob-row" style="align-items:end"><label class="f" style="flex:3">Bière<select class="ob-l">${opts}</select></label><label class="f" style="flex:1">Quantité<input class="ob-q" inputmode="numeric"></label></div>`;
+  openDlg({title:'Sortie de stock',submit:'Sortir du stock',body:`<div class="fr"><label class="f">Date<input type="date" name="d" value="${today()}" max="${today()}"></label><label class="f">Motif<select name="why">${optH(['Vente','Marché / festival','Dégustation','Casse','Don','Perte / péremption','Correction'],'Vente')}</select></label></div>
+    <div id="obRows">${row()}${row()}${row()}</div><div class="actions" style="margin-top:8px"><button type="button" class="btn sm" id="obAdd">+ Ajouter une ligne</button></div>`,
+   onOpen:f=>{$('#obAdd',f).onclick=()=>$('#obRows',f).insertAdjacentHTML('beforeend',row())},
+   onSubmit:f=>{const d=fv(f,'d')||today(),why=fv(f,'why');let n=0,tot=0;
+    $$('.ob-row',f).forEach(r=>{const l=stk().find(x=>x.id===$('.ob-l',r).value),q=Math.round(num($('.ob-q',r).value));if(!l||!(q>0))return;const dl=-Math.min(q,num(l.qty));if(!dl)return;l.qty=num(l.qty)+dl;stockMove(l,dl,why);S.stockMoves[0].date=d;n++;tot-=dl});
+    if(!n){toast('Choisis au moins une bière et une quantité');return false}toast(n+' ligne(s) sortie(s) du stock')}})}
+/* ---------- inventaire (fin d'année) : stock bière ou grenier ---------- */
+function invDlg(kind){const beer=kind==='beer';
+  const L=beer?stk().filter(l=>num(l.qty)>0||l.date>=addDays(today(),-365)).sort((a,b)=>(a.beer+a.format+(a.lot||'')).localeCompare(b.beer+b.format+(b.lot||''))):S.ingredients.slice().sort((a,b)=>((a.family||'')+a.name).localeCompare((b.family||'')+b.name));
+  if(!L.length)return toast(beer?'Aucune ligne de stock':'Le grenier est vide');
+  const lab=x=>beer?`<b>${esc(x.beer)}</b><div class="small muted">${esc(fmtOf(x.format)[1])}${x.lot?' · lot '+esc(x.lot):''}</div>`:`<b>${esc(x.name)}</b><div class="small muted">${esc(x.family||'')}${x.lot?' · lot '+esc(x.lot):''}</div>`;
+  const un=x=>beer?unitOf(x.format,2):x.unit;
+  openDlg({title:beer?'Inventaire du stock de bière':'Inventaire du grenier',submit:'Valider l\'inventaire',
+   extra:'<button type="button" class="btn" id="invCsv">Télécharger (CSV)</button>',
+   body:`<p class="small muted" style="margin-bottom:8px">Saisis ce que tu as compté. Seules les lignes modifiées sont corrigées, avec un mouvement « Inventaire ».</p>
+    <div class="fr"><label class="f">Date de l'inventaire<input type="date" name="d" value="${today()}" max="${today()}"></label><label class="f">Filtrer<input id="invQ" placeholder="nom…"></label></div>
+    <div style="overflow-x:auto"><table class="tbl" id="invT"><tr><th>${beer?'Bière':'Article'}</th><th class="n">Théorique</th><th class="n">Compté</th><th class="n">Écart</th></tr>
+    ${L.map((x,i)=>`<tr data-q="${esc(norm(beer?x.beer+' '+x.format+' '+(x.lot||''):x.name+' '+(x.family||'')))}"><td>${lab(x)}</td><td class="n">${fN(num(x.qty))} ${esc(un(x))}</td><td class="n"><input name="c${i}" inputmode="decimal" value="${esc(String(num(x.qty)).replace('.',','))}" style="width:90px;text-align:right"></td><td class="n" id="e${i}"></td></tr>`).join('')}</table></div>
+    <p id="invSum" class="small" style="margin-top:8px"></p>`,
+   onOpen:f=>{const upd=()=>{let n=0;L.forEach((x,i)=>{const v=f.elements['c'+i].value.trim();const d=v===''?0:Math.round((num(v)-num(x.qty))*1000)/1000;const e=$('#e'+i,f);e.innerHTML=d?`<b style="color:var(${d<0?'--warn':'--green'})">${d>0?'+':''}${fN(d)}</b>`:'';if(d)n++});$('#invSum',f).textContent=n?n+' ligne(s) à corriger':'Aucun écart pour l\'instant'};
+     f.oninput=e=>{if(e.target.id==='invQ'){const q=norm(e.target.value);$$('#invT tr[data-q]',f).forEach(r=>r.style.display=!q||r.dataset.q.includes(q)?'':'none');return}upd()};upd();
+     $('#invCsv',f).onclick=()=>{const rows=[[beer?'Bière':'Article',beer?'Format':'Famille','Lot','Unité','Théorique','Compté','Écart']].concat(L.map((x,i)=>{const c=num(f.elements['c'+i].value);return [beer?x.beer:x.name,beer?fmtOf(x.format)[1]:(x.family||''),x.lot||'',un(x),num(x.qty),c,Math.round((c-num(x.qty))*1000)/1000]}));
+       const csv='\ufeff'+rows.map(r=>r.map(v=>{v=typeof v==='number'?String(v).replace('.',','):String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(';')).join('\r\n');
+       const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=`inventaire-${beer?'biere':'grenier'}-${fv(f,'d')||today()}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}},
+   onSubmit:f=>{const d=fv(f,'d')||today();let n=0;L.forEach((x,i)=>{const v=f.elements['c'+i].value.trim();if(v==='')return;const c=Math.max(0,num(v)),dl=Math.round((c-num(x.qty))*1000)/1000;if(!dl)return;n++;x.qty=c;
+     if(beer){stockMove(x,dl,'Inventaire');S.stockMoves[0].date=d}else{logMove(x.name,dl,x.unit,'Inventaire');S.moves[0].date=d}});
+    S.inventories=Array.isArray(S.inventories)?S.inventories:[];S.inventories.unshift({kind,date:d,ts:Date.now(),lines:n});toast(n?n+' ligne(s) corrigée(s)':'Inventaire validé, aucun écart')}})}
 function stockQtyForm(l,sign){openDlg({title:(sign<0?'Sortie de stock':'Ajout en stock')+' · '+esc(l.beer),submit:sign<0?'Sortir':'Ajouter',body:`
    <p class="small muted">${esc(fmtOf(l.format)[1])}${l.lot?' · lot '+esc(l.lot):''} · en stock : <b>${fN(num(l.qty))}</b></p>
    <div class="fr"><label class="f">Quantité<input name="n" inputmode="numeric" value="1"></label>
@@ -1672,6 +1704,7 @@ const ACT={
    const o=b.orderId&&byId('orders',b.orderId);if(o){o.status='todo';o.blId=''}S.bls=coll('bls').filter(x=>x.id!==b.id);save();go('/bl')},
  print:()=>window.print(),
  editStock:el=>{stockForm(stk().find(x=>x.id===el.dataset.id))},
+ outBulk:()=>outBulk(),invBeer:()=>invDlg('beer'),invIng:()=>invDlg('ing'),
  stockOut:el=>stockQtyForm(stk().find(x=>x.id===el.dataset.id),-1),
  stockIn:el=>stockQtyForm(stk().find(x=>x.id===el.dataset.id),1),
  sf:el=>{ui.sf=el.dataset.v;render()},
