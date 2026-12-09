@@ -563,7 +563,13 @@ function brewIngHtml(b){const N=brewNeeds(b);if(!N.length)return '';const fams=[
   return `<h2 style="margin-bottom:10px">Ingrédients et lots</h2>${scaled?`<div class="note warn" style="margin-bottom:10px">Les quantités ont été adaptées au volume du brassin : recette prévue pour <b>${fN(v0)} L</b>, brassin de <b>${fN(v1)} L</b> (× ${fx(v1/v0,2)}).${['planned','fermenting'].includes(b.status)?` <button class="btn sm" data-act="unscale" data-id="${b.id}">Reprendre les quantités de la recette</button>`:''}</div>`:''}<div class="card" style="margin-bottom:16px"><table class="tbl ing-lots"><tr><th>Ingrédient</th><th class="n">Quantité</th><th>N° de lot</th></tr>
    ${fams.map(f=>N.filter(n=>n.fam===f).map(n=>`<tr><td>${esc(n.name)}<div class="small muted">${f}</div></td><td class="n" style="white-space:nowrap"><input data-ingqty="${esc(ingKey(n))}" inputmode="decimal" value="${esc(String(Math.round(n.qty*1000)/1000).replace('.',','))}" style="width:80px;text-align:right"> ${esc(n.unit)}${n.plan!=null&&Math.abs(n.plan-n.qty)>1e-9?`<div class="small muted">recette : ${fN(Math.round(n.plan*1000)/1000)}</div>`:''}</td><td><input data-inglot="${esc(ingKey(n))}" value="${esc(ingLotOf(b,n))}" placeholder="lot" style="min-width:90px"></td></tr>`).join('')).join('')}</table>
    <p class="small muted" style="margin-top:6px">Le lot vient du grenier ; tu peux le corriger ici, il reste enregistré avec ce brassin. Tu peux aussi corriger la quantité réellement utilisée${b.deducted?' : on te proposera de remettre ou d\'enlever la différence du grenier':''}.</p>
+   ${!b.deducted&&b.status!=='planned'&&S.ingredients.length?`<div class="note warn" style="margin-top:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="flex:1">Les ingrédients de ce brassin n'ont pas encore été sortis du grenier.</span><button class="btn sm pri" data-act="brewDeduct" data-id="${b.id}">Déstocker les ingrédients</button></div>`:''}
    ${b.status!=='done'?`<div class="actions" style="margin-top:8px"><button class="btn sm" data-act="brewAddIng" data-id="${b.id}">+ Ajouter un ingrédient</button></div>`:''}</div>`}
+function brewDeductDlg(b){const N=Object.values(baseNeeds(b)).filter(n=>n.qty>0);const C=check(N);
+  openDlg({title:'Déstocker les ingrédients',submit:'Déstocker',body:`<p class="small muted" style="margin-bottom:8px">Ces quantités vont sortir du grenier (les dry hops pas encore faits sortiront au moment du DH). Corrige d'abord les quantités dans « Ingrédients et lots » si besoin.</p>
+   <table class="tbl"><tr><th>Ingrédient</th><th class="n">À sortir</th><th class="n">Au grenier</th></tr>${C.map(x=>`<tr><td>${esc(x.name)}</td><td class="n">${fN(x.qty)} ${esc(x.unit)}</td><td class="n" ${x.missing>1e-6?'style="color:var(--danger,#b42318)"':''}>${x.found?fN(x.have)+' '+esc(x.unit):'absent'}</td></tr>`).join('')}</table>
+   ${C.some(x=>x.missing>1e-6)?'<div class="note warn" style="margin-top:8px">Certains manquent : leur stock passera à 0.</div>':''}`,
+   onSubmit:()=>{deduct(b);toast('Ingrédients sortis du grenier')}})}
 /* ajout d'un ingrédient à un brassin (hors recette) */
 function brewAddIng(b){const names=[...new Set([...S.ingredients.map(i=>i.name),...LIB.malts.map(x=>x[0]),...LIB.hops.map(x=>x[0]),...LIB.yeasts.map(x=>x[0])])];
   openDlg({title:'Ajouter un ingrédient au brassin',submit:'Ajouter',body:`
@@ -1676,9 +1682,10 @@ const ACT={
  brewTab:el=>{ui.brewTab=el.dataset.v;render()},
  timer:el=>{let adds=[];try{adds=JSON.parse(el.dataset.adds||'[]')}catch(e){}startTimer(num(el.dataset.min),el.dataset.label,adds)},
  stopTimer:()=>{TM=null;lsSet('brassage.timer',null);renderTimer()},
+ brewDeduct:el=>{const b=byId('brews',el.dataset.id);if(b&&!b.deducted)brewDeductDlg(b)},
  finishBrewday:el=>{const b=byId('brews',el.dataset.id);const og=$('#ogIn'),vol=$('#volIn');if(og&&num(og.value)>1)b.og=num(og.value);if(vol&&num(vol.value))b.volMeasured=num(vol.value);
    const miss=check(brewNeeds(b)).filter(x=>x.missing>1e-6);
-   if(!b.deducted&&S.ingredients.length&&confirm('Déduire les ingrédients de ce brassin du grenier ?'+(miss.length?'\n(Certains manquent : le stock passera à 0 pour eux.)':'')))deduct(b);
+   if(!b.deducted&&S.ingredients.length&&confirm('Déduire les ingrédients de ce brassin du grenier ?'+(miss.length?'\n(Certains manquent : le stock passera à 0 pour eux.)':'')+'\n\nSi tu annules, tu pourras le faire plus tard avec le bouton « Déstocker les ingrédients » du brassin.'))deduct(b);
    b.status='fermenting';if(b.og)b.readings=[{date:b.date,sg:b.og,temp:b.recipe.ferm?.[0]?.temp||'',note:'DI'}].concat((b.readings||[]).filter(x=>x.note!=='DI'));
    save();ui.brewTab='ferm';render();toast('Bonne fermentation !')},
  addReading:el=>readingForm(byId('brews',el.dataset.id)),
