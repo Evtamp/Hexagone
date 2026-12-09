@@ -490,10 +490,13 @@ function todos(){const t=today(),L=[];
 
 /* ---------- Brassins ---------- */
 V.brassins=()=>{if(R.a)return brewView(R.a);
-  const act=S.brews.filter(b=>b.status!=='done').sort((a,b)=>a.date<b.date?-1:1),done=S.brews.filter(b=>b.status==='done').sort((a,b)=>a.date<b.date?1:-1);
+  const so=lsGet('brassage.brewSort')||'desc';const SO={planned:0,fermenting:1,packaged:2,done:3};
+  const cmp=(a,b)=>so==='asc'?(a.date<b.date?-1:a.date>b.date?1:0):so==='name'?(norm(a.name)<norm(b.name)?-1:norm(a.name)>norm(b.name)?1:(a.date<b.date?1:-1)):so==='status'?((SO[a.status]??9)-(SO[b.status]??9)||(a.date<b.date?1:-1)):(a.date<b.date?1:a.date>b.date?-1:0);
+  const act=S.brews.filter(b=>b.status!=='done').sort(cmp),done=S.brews.filter(b=>b.status==='done').sort(cmp);
+  const sortSel=`<label class="small muted" style="display:flex;align-items:center;gap:8px;margin-bottom:10px">Trier par <select id="brewSort" style="width:auto">${optH([['desc','Date : plus récents d\'abord'],['asc','Date : plus anciens d\'abord'],['name','Nom de la bière'],['status','Statut']],so)}</select></label>`;
   const row=b=>`<div class="row click" data-href="#/brassins/${b.id}"><div class="main"><b>${esc(b.name)}</b><span class="small muted">${esc(b.lot)} · brassé ${fD(b.date)} · ${fN(num(b.volume))} L${byId('equipment',b.fermId)?' · '+esc(byId('equipment',b.fermId).name):''}</span></div>${brewBadge(b)}</div>`;
   return `<div class="head"><div><div class="kicker">${act.length} en cours · ${done.length} terminé(s)</div><h1>Mes brassins</h1></div><div class="actions"><button class="btn" data-act="ics">📅 Exporter vers l'agenda</button><button class="btn pri" data-act="newBrew">Nouveau brassin</button></div></div>
-   ${act.length?`<div class="rows">${act.map(row).join('')}</div>`:emptyBox('Aucun brassin en cours','Choisis une recette et une date : je prépare le déroulé du jour de brassage, le calendrier de fermentation et les rappels.','<button class="btn pri" data-act="newBrew">Lancer mon premier brassin</button>')}
+   ${S.brews.length>1?sortSel:''}${act.length?`<div class="rows">${act.map(row).join('')}</div>`:emptyBox('Aucun brassin en cours','Choisis une recette et une date : je prépare le déroulé du jour de brassage, le calendrier de fermentation et les rappels.','<button class="btn pri" data-act="newBrew">Lancer mon premier brassin</button>')}
    ${done.length?`<div class="sec"><h2 style="margin-bottom:10px">Terminés</h2><div class="rows">${done.map(row).join('')}</div></div>`:''}`};
 function brewView(id){const b=byId('brews',id);if(!b)return emptyBox('Brassin introuvable','','<a class="btn" href="#/brassins">Retour</a>');
   const s=brewStatus(b),c=calc(b.recipe),d=brewDates(b),tab=ui.brewTab;
@@ -647,7 +650,7 @@ function brewCond(b,c){const r=b.recipe;const vol=num(b.packVolume)||num(b.volMe
    <label class="f" style="margin-top:10px">Jours avant d'être prête<input id="pkDays" inputmode="numeric" value="14"></label>
    <div class="actions" style="margin-top:12px"><button class="btn pri" data-act="pack" data-id="${b.id}">Valider le conditionnement</button></div></div>
    <div><div class="note">Le sucre de resucrage se calcule tout seul d'après le CO₂ visé ; tu peux le remplacer par la quantité réellement mise. Il est compté dans le taux d'alcool final (≈ +0,065 % par g/L). Si tes fûts sont carbonatés au CO₂ plutôt que resucrés, décoche « Fûts resucrés aussi » : environ <b>${fx(Math.max(0,((num(r.carb)||2.4)-1.0)*0.75),1)} bar</b> à 4 °C pour ${fN(num(r.carb)||2.4)} volumes.</div></div></div>`}
-V.brassins.after=()=>{const f=()=>{if(!$('#pkCalc'))return;const v=num($('#pkVol')?.value),co=num($('#pkCo2')?.value),t=num($('#pkT')?.value);const P=pkRead();
+V.brassins.after=()=>{const bs=$('#brewSort');if(bs)bs.onchange=()=>{lsSet('brassage.brewSort',bs.value);render()};const f=()=>{if(!$('#pkCalc'))return;const v=num($('#pkVol')?.value),co=num($('#pkCo2')?.value),t=num($('#pkT')?.value);const P=pkRead();
   const bl=P.filter(p=>!isKeg(p.format)).reduce((a,p)=>a+p.qty*(fmtOf(p.format)[2]||0),0),kl=P.filter(p=>isKeg(p.format)).reduce((a,p)=>a+p.qty*(fmtOf(p.format)[2]||0),0);const ks=!!$('#pkKegs')?.checked,sl=bl+(ks?kl:0);const cs=carbSugar(co,t,sl);
   const gi=$('#pkGL');if(gi&&gi.dataset.auto)gi.value=fx(cs.gl,1);const gl=gi&&gi.value!==''?num(gi.value):cs.gl;
   $('#pkSum').textContent=P.length?`${fN(Math.round((bl+kl)*10)/10)} L sur ${fN(v)} L${v&&bl+kl>v+0.5?' : plus que le volume conditionné !':v-(bl+kl)>0.5?' · reste '+fN(Math.round((v-bl-kl)*10)/10)+' L':''}`:'';
