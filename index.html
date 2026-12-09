@@ -337,6 +337,7 @@ function carbSugar(vol,tempC,liters){const F=tempC*9/5+32;const resid=3.0378-0.0
 function ogToPlato(og){return 259-259/og}
 /* formules reprises d'Hexagone */
 const abvHx=(di,df)=>di>0?133*(di-df)/di:0;
+const sgFromPlato=P=>{let lo=0.99,hi=1.2;for(let i=0;i<60;i++){const m=(lo+hi)/2;if(platoDC(m)<P)lo=m;else hi=m}return (lo+hi)/2};
 const platoDC=sg=>135.997*sg**3-630.272*sg**2+1111.14*sg-616.868;   // De Clerck
 function brewDates(b){const r=b.recipe||{};let d=b.date;const steps=(r.ferm||[]).map(f=>{const s={...f,start:d};d=addDays(d,num(f.days));s.end=d;return s});
   const dry=(r.hops||[]).map((h,i)=>({...h,i})).filter(h=>h.use==='dry').map(h=>({...h,date:addDays(b.date,num(h.time))}));
@@ -830,6 +831,7 @@ function hexagoneProdDialog(j){const P=hexagoneProd(j);if(!P)return toast('Ce n\
 const TI=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const TOOLS=[
  ['alcool','Alcool','Degré, atténuations et extrait réel à partir des densités (formules d\'Hexagone).',TI('<path d="M8 3h8l-1 6a3 3 0 0 1-6 0z"/><path d="M12 12v8M8 21h8"/><path d="M9.3 6h5.4"/>')],
+ ['plato','Plato ↔ densité','Convertir des °Plato en densité (SG) et inversement (formule de De Clerck).',TI('<path d="M4 8h13l-3-3M20 16H7l3 3"/>')],
  ['ibu','Amertume','IBU d\'un ajout de houblon (Tinseth).',TI('<path d="M12 3c3 2 5 5 5 9a5 5 0 0 1-10 0c0-4 2-7 5-9z"/><path d="M12 7l-3 3M12 7l3 3M12 11l-3 3M12 11l3 3M12 3v18"/>')],
  ['ebc','Couleur','Couleur de la bière en EBC selon les malts (Morey).',TI('<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none" opacity=".35"/>')],
  ['empatage','Empâtage','Température de l\'eau pour atteindre le palier.',TI('<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>')],
@@ -840,6 +842,7 @@ const TOOLS=[
 V.outils=()=>{const F=(id,l,v,ph='')=>`<label class="f">${l}<input data-i="${id}" inputmode="decimal" value="${v}" placeholder="${ph}"></label>`;
   const body={
    alcool:`<div class="fr">${F('og','Densité initiale (DI)','1,050')}${F('fg','Densité finale (DF)','1,010')}</div>`,
+   plato:`<div class="fr">${F('sg','Densité (SG)','1,050')}${F('p','°Plato','12')}</div><p class="small muted">Remplis l'une ou l'autre case : chaque conversion s'affiche dessous.</p>`,
    ibu:`<div class="fr">${F('v','Volume (L)','20')}${F('bg','Densité ébullition','1,045')}</div><div class="fr">${F('g','Houblon (g)','30')}${F('aa','Alpha %','12')}${F('min','Minutes','60')}</div>`,
    ebc:`<div class="fr">${F('v','Volume final (L)','20')}</div><div class="fr">${F('k1','Malt 1 (kg)','4')}${F('e1','EBC','4')}</div><div class="fr">${F('k2','Malt 2 (kg)','0,5')}${F('e2','EBC','60')}</div><div class="fr">${F('k3','Malt 3 (kg)','')}${F('e3','EBC','')}</div>`,
    empatage:`<div class="fr">${F('kg','Grain (kg)','5')}${F('r','Eau/grain (L/kg)','3')}</div><div class="fr">${F('tm','Palier visé (°C)','67')}${F('tg','Grain (°C)','20')}</div>`,
@@ -856,6 +859,10 @@ const TOOL_RUN={
  ebc:g=>{const v=g('v');let mcu=0;[1,2,3].forEach(i=>{const k=g('k'+i),e=g('e'+i);const L=(e*0.508+0.76)/1.3546;if(v)mcu+=k*2.20462*L/(v*0.264172)});const ebc=mcu>0?1.4922*Math.pow(mcu,0.6859)*1.97:0;return `<div class="tool-row"><div><div class="res">${Math.round(ebc)} EBC</div></div><div class="swatch" style="background:${ebcColor(ebc)}"></div></div>`},
  empatage:g=>{const kg=g('kg'),r=g('r'),tm=g('tm'),tg=g('tg');const tw=r?tm+0.41/r*(tm-tg):0;return `<div class="res">${fx(tw)} °C</div><div class="muted">eau d'empâtage · ${fx(kg*r)} L</div>`},
  dilution:g=>{const sv=g('sg'),v=g('v'),tg=g('tg');const add=tg>1?v*(sv-1)/(tg-1)-v:0;return add>=0?`<div class="res">${fx(add)} L</div><div class="muted">d'eau à ajouter</div>`:`<div class="res">${fx(-add)} L</div><div class="muted">à évaporer</div>`},
+ plato:g=>{let v=g('sg');if(v>1.5&&v<1300)v=v/1000;const p=g('p');let h='';
+   if(v>0.99&&v<1.2){h+=`<div class="res">${fx(platoDC(v),2)} °P</div><div class="muted">pour une densité de ${sg(v)}</div>`}
+   if(p>0&&p<40){h+=`<div class="res" style="margin-top:${h?'10px':'0'}">${sg(sgFromPlato(p))}</div><div class="muted">pour ${fx(p,1)} °Plato</div>`}
+   return h},
  densimetre:g=>{const sv=g('sg'),T=g('t')*9/5+32,C=g('c')*9/5+32;const k=x=>1.00130346-0.000134722124*x+0.00000204052596*x*x-0.00000000232820948*x*x*x;const corr=sv*k(T)/k(C);
    const bi=g('bi'),bf=g('bf'),w=1.04;const ogR=bi?1+(bi/w)/(258.6-((bi/w)/258.2)*227.1):0;const fgR=bi&&bf?1.0000-0.0044993*bi/w+0.011774*bf/w+0.00027581*(bi/w)**2-0.0012717*(bf/w)**2-0.0000072800*(bi/w)**3+0.000063293*(bf/w)**3:0;
    return `<div class="res">${sg(corr)}</div><div class="muted">densité corrigée</div>${bi?`<table class="tbl" style="margin-top:8px"><tr><td>Réfracto : DI</td><td class="n">${sg(ogR)}</td></tr><tr><td>Réfracto : DF</td><td class="n">${fgR?sg(fgR):'—'}</td></tr>${fgR?`<tr><td>Alcool</td><td class="n">${fx(abvHx(ogR,fgR),2)} %</td></tr>`:''}</table>`:''}`},
