@@ -60,7 +60,10 @@ dialog:has(#lnBox){width:min(1100px,calc(100vw - 24px))}
 .doc tr.ret td{color:var(--warn)}
 .doc table{width:100%;border-collapse:collapse;margin-top:16px}.doc th,.doc td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-size:14px}.doc th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}.doc td.n,.doc th.n{text-align:right}
 .doc-top{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}.sign{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:28px}.sign div{border:1px solid var(--line);border-radius:10px;height:90px;padding:8px;font-size:12px;color:var(--muted)}
-@media print{header.top,nav.bottom,.noprint,#toast,#timerbox{display:none!important}body{padding:0!important;background:#fff}main,#app{padding:0!important;margin:0!important;max-width:none!important}.doc{border:none;padding:0;max-width:none}}
+#printSheet{display:none}
+.ps{font-size:12px;color:#000}.ps h1{font-size:20px;margin:0}.ps h2{font-size:14px;margin:14px 0 6px;border-bottom:1px solid #999;padding-bottom:2px}.ps table{width:100%;border-collapse:collapse}.ps td,.ps th{border:1px solid #bbb;padding:3px 6px;text-align:left;vertical-align:top}.ps th{background:#f2f2f2}.ps .n{text-align:right}.ps .g{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 12px}.ps .g div{border-bottom:1px dotted #bbb;padding:2px 0}.ps .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.ps .blank{display:inline-block;min-width:70px;border-bottom:1px solid #000}
+@media print{body.print-brew #app,body.print-brew header,body.print-brew nav,body.print-brew dialog{display:none!important}body.print-brew #printSheet{display:block!important}@page{margin:12mm}
+header.top,nav.bottom,.noprint,#toast,#timerbox{display:none!important}body{padding:0!important;background:#fff}main,#app{padding:0!important;margin:0!important;max-width:none!important}.doc{border:none;padding:0;max-width:none}}
 @media (max-width:860px){nav.tabs{display:none}nav.bottom{display:flex}}
 @media (min-width:861px){body{padding-bottom:24px}}
 main{max-width:1180px;margin:0 auto;padding:18px 16px 24px}
@@ -123,8 +126,6 @@ html.locked body>*:not(#login):not(script){visibility:hidden}
 .row{display:flex;align-items:center;gap:12px;padding:11px 14px;border-top:1px solid var(--line);min-width:0}
 .row:first-child{border-top:0}
 .row .main{flex:1;min-width:0}
-.row .ract{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;flex:none;max-width:60%}
-@media (max-width:620px){.row.ord{flex-wrap:wrap;row-gap:8px}.row.ord .main{flex:1 1 100%}.row.ord .main b{white-space:normal}.row.ord .ract{max-width:none;flex:1 1 100%;justify-content:flex-start}.row.ord .ract:empty{display:none}}
 .row .main b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .qty{font-variant-numeric:tabular-nums;font-weight:650;text-align:right;white-space:nowrap}
 .row.low .qty{color:var(--warn)}
@@ -426,7 +427,7 @@ const ic=k=>`<svg class="i" viewBox="0 0 24 24">${ICONS[k]}</svg>`;
 function parse(){const h=location.hash.replace(/^#\/?/,'').split('/');R={view:h[0]||'brasserie',a:h[1]||'',b:h[2]||''}}
 function nav(){const BV=[...VIEWS,['menu','Plus']];$('#tabs').innerHTML=VIEWS.map(([k,l])=>`<a href="#/${k}" class="${R.view===k?'on':''}">${l}</a>`).join('');
   $('#bottom').innerHTML=BOTTOM.map(k=>BV.find(v=>v[0]===k)).map(([k,l])=>`<a href="#/${k}" class="${R.view===k||(k==='menu'&&!BOTTOM.includes(R.view))?'on':''}">${ic(k)}<span>${l}</span></a>`).join('')}
-function render(){parse();nav();try{if(fixHxCartons())save()}catch(e){}const f=V[R.view]||V.brasserie;try{$('#app').innerHTML=f();if(f.after)f.after()}catch(e){console.error(e);$('#app').innerHTML=emptyBox('Cette page n\'a pas pu s\'afficher','Erreur : '+esc(e&&e.message||e)+'. Envoie une capture de ce message.')}renderTimer();
+function render(){document.body.classList.remove('print-brew');parse();nav();try{if(fixHxCartons())save()}catch(e){}const f=V[R.view]||V.brasserie;try{$('#app').innerHTML=f();if(f.after)f.after()}catch(e){console.error(e);$('#app').innerHTML=emptyBox('Cette page n\'a pas pu s\'afficher','Erreur : '+esc(e&&e.message||e)+'. Envoie une capture de ce message.')}renderTimer();
   document.title=(VIEWS.find(v=>v[0]===R.view)||[0,''])[1]?((VIEWS.find(v=>v[0]===R.view))[1]+' · Brassage'):'Brassage'}
 const emptyBox=(t,s,btn='')=>`<div class="empty"><b>${t}</b>${s}${btn?`<div>${btn}</div>`:''}</div>`;
 function go(h){if(location.hash==='#'+h)render();else location.hash=h}
@@ -497,16 +498,39 @@ function brewView(id){const b=byId('brews',id);if(!b)return emptyBox('Brassin in
   const s=brewStatus(b),c=calc(b.recipe),d=brewDates(b),tab=ui.brewTab;
   return `<a class="back" href="#/brassins">← Mes brassins</a>
   <div class="head"><div><div class="kicker">${esc(b.lot)} · ${fDL(b.date)}</div><h1>${esc(b.name)}</h1><div style="margin-top:6px">${brewBadge(b)}</div></div>
-   <div class="actions"><button class="btn" data-act="editBrew" data-id="${b.id}">Modifier</button><button class="btn danger" data-act="delBrew" data-id="${b.id}">Supprimer</button></div></div>
+   <div class="actions"><button class="btn" data-act="brewPrint" data-id="${b.id}">Imprimer la fiche</button><button class="btn" data-act="editBrew" data-id="${b.id}">Modifier</button><button class="btn danger" data-act="delBrew" data-id="${b.id}">Supprimer</button></div></div>
   <div class="card" style="margin-bottom:14px"><div class="fr">
    <div><div class="small muted">Volume</div><b>${fN(num(b.volume))} L</b></div><div><div class="small muted">DI prévue</div><b>${sg(c.og)}</b></div><div><div class="small muted">DF prévue</div><b>${sg(c.fg)}</b></div><div>${(a=>`<div class="small muted">Alcool ${a.meas?'mesuré':'prévu'}${a.add?' avec resucrage':''}</div><b>${fx(a.tot)} %</b>${a.add?`<div class="small muted">${fx(a.base)} % + ${fx(a.add,2)} %${a.pk?'':' (estimé)'}</div>`:''}`)(abvFinal(b,c))}</div><div><div class="small muted">Amertume</div><b>${Math.round(c.ibu)} IBU</b></div><div><div class="small muted">Fermenteur</div><b>${esc(byId('equipment',b.fermId)?.name||'—')}</b></div></div></div>
   <div class="seg" style="margin-bottom:14px">${[['jour','Jour de brassage'],['ferm','Fermentation'],['cond','Conditionnement'],['cal','Calendrier']].map(([k,l])=>`<button data-act="brewTab" data-v="${k}" class="${tab===k?'on':''}">${l}</button>`).join('')}</div>
   ${tab==='jour'?brewDay(b,c):tab==='ferm'?brewFerm(b,c,d):tab==='cond'?brewCond(b,c):brewCal(b,d)}`}
+/* ---------- fiche de brassage imprimable ---------- */
+function brewSheet(b){const r=b.recipe||{},c=calc(r),d=brewDates(b),a=abvFinal(b,c);const F=byId('equipment',b.fermId);const bl=x=>x!=null&&x!==''?x:'<span class="blank"></span>';
+  const N=brewNeeds(b),fams=['Malts','Houblons','Levures','Autres'];const rd=(b.readings||[]).slice().sort((x,y)=>x.date<y.date?-1:1);
+  const hopUse={boil:'Ébullition',fwh:'FWH',flameout:'Hors flamme',whirlpool:'Whirlpool',dry:'Dry hop'};
+  return `<div class="ps"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><h1>${esc(b.name)}</h1><div>${esc(r.style||'')} · Lot <b>${esc(b.lot||'')}</b> · brassé le ${fDL(b.date)}</div></div><div style="text-align:right">${esc(S.brewery||'')}<br>Imprimé le ${fD(today())}</div></div>
+   <h2>Résumé</h2><div class="g"><div>Volume : <b>${fN(num(b.volMeasured)||num(b.volume))} L</b></div><div>Fermenteur : <b>${esc(F?F.name:'—')}</b></div><div>DI prévue / mesurée : <b>${sg(c.og)}</b> / ${bl(b.og?sg(num(b.og)):'')}</div><div>DF prévue / mesurée : <b>${sg(c.fg)}</b> / ${bl(lastSg(b)&&b.status!=='planned'?sg(lastSg(b)):'')}</div>
+    <div>Alcool : <b>${fx(a.tot)} %</b>${a.add?` <span>(dont ${fx(a.add,2)} % resucrage)</span>`:''}</div><div>Amertume : <b>${Math.round(c.ibu)} IBU</b></div><div>Couleur : <b>${Math.round(c.ebc)} EBC</b></div><div>Statut : <b>${(ST[brewStatus(b)]||[''])[0]}</b></div></div>
+   <h2>Ingrédients et lots</h2><table><tr><th>Ingrédient</th><th>Famille</th><th class="n">Quantité</th><th>N° de lot</th></tr>${fams.map(f=>N.filter(n=>n.fam===f).map(n=>`<tr><td>${esc(n.name)}</td><td>${f}</td><td class="n">${fN(Math.round(n.qty*1000)/1000)} ${esc(n.unit)}${n.plan!=null&&Math.abs(n.plan-n.qty)>1e-9?` <small>(recette ${fN(Math.round(n.plan*1000)/1000)})</small>`:''}</td><td>${esc(ingLotOf(b,n))}</td></tr>`).join('')).join('')}</table>
+   <div class="two"><div><h2>Brassage</h2><table><tr><th>Étape</th><th>Consigne</th><th>Relevé</th></tr>
+     <tr><td>Eau d'empâtage</td><td>${fx(c.mashWater)} L à ${fx(c.strike)} °C</td><td></td></tr>
+     ${(r.mash?.steps||[]).map(m=>`<tr><td>${esc(m.name||'Palier')}</td><td>${fx(num(m.temp))} °C · ${num(m.min)} min</td><td></td></tr>`).join('')}
+     <tr><td>Densité premier moût</td><td>avant rinçage</td><td>${bl(b.sgMash?sg(num(b.sgMash)):'')}</td></tr>
+     <tr><td>Rinçage</td><td>${fx(c.sparge)} L à ${num(r.mash?.sparge)||78} °C</td><td></td></tr>
+     <tr><td>Début ébullition</td><td>${sg(c.preboil>0?1+(c.og-1)*c.V/c.preboil:0)} · ${fx(c.preboil)} L</td><td>${bl(b.sgPre?sg(num(b.sgPre)):'')} · ${bl(b.volPre?fN(num(b.volPre))+' L':'')}</td></tr>
+     <tr><td>Ébullition</td><td>${c.boil} min</td><td></td></tr>
+     <tr><td>DI / volume fermenteur</td><td>${sg(c.og)} · ${fN(c.V)} L</td><td>${bl(b.og?sg(num(b.og)):'')} · ${bl(b.volMeasured?fN(num(b.volMeasured))+' L':'')}</td></tr></table>
+    <h2>Houblons</h2><table><tr><th>Houblon</th><th>Usage</th><th class="n">Temps</th><th class="n">Quantité</th></tr>${(r.hops||[]).filter(h=>h.name).map(h=>`<tr><td>${esc(h.name)}${h.aa?' <small>'+fx(num(h.aa))+' % AA</small>':''}</td><td>${hopUse[h.use]||esc(h.use||'')}</td><td class="n">${h.use==='dry'?fD(addDays(b.date,num(h.time))):num(h.time)+' min'}</td><td class="n">${fN(num(h.gUsed!=null&&h.gUsed!==''?h.gUsed:h.g))} g${h.use==='dry'&&h.dhDone?' ✓':''}</td></tr>`).join('')}</table></div>
+   <div><h2>Fermentation</h2><table><tr><th>Étape</th><th>Dates</th><th class="n">°C</th></tr>${d.steps.map(x=>`<tr><td>${esc(x.name)}</td><td>${fD(x.start)} → ${fD(x.end)} (${num(x.days)} j)</td><td class="n">${fN(num(x.temp))}</td></tr>`).join('')}</table>
+    <h2>Relevés de densité</h2><table><tr><th>Date</th><th class="n">Densité</th><th class="n">°C</th><th>Note</th></tr>${rd.map(x=>`<tr><td>${fD(x.date)}</td><td class="n">${sg(num(x.sg))}</td><td class="n">${x.temp?fN(num(x.temp)):''}</td><td>${esc(x.note||'')}</td></tr>`).join('')}${[...Array(Math.max(2,5-rd.length))].map(()=>'<tr><td>&nbsp;</td><td></td><td></td><td></td></tr>').join('')}</table>
+    <h2>Conditionnement</h2>${isPacked(b)?`<div>Le ${fD(b.packDate)} : ${esc(packsTxt(b))} · ${fN(num(b.packVolume))} L</div><div>Resucrage : ${primeGL(b)?fx(primeGL(b),1)+' g/L':'—'}${b.packSugar?' ('+fN(num(b.packSugar))+' g)':''} · prête le ${fD(b.readyDate)}</div>`:'<div>Date : <span class="blank"></span> · Fûts : <span class="blank"></span> · Bouteilles : <span class="blank"></span> · Sucre : <span class="blank"></span></div>'}</div></div>
+   <h2>Notes</h2><div style="min-height:60px;white-space:pre-wrap;border:1px solid #bbb;padding:6px">${esc(b.bdNotes||'')}</div></div>`}
 function brewSteps(b,c){const r=b.recipe,st=[];const sparge=r.mash?.method!=='biab';
   st.push({k:'prep',t:`Préparer et désinfecter le matériel. Peser les ingrédients (${fN(c.kg)} kg de grain, ${fN(c.hopsG)} g de houblon).`});
   st.push({k:'eau',t:`Chauffer <b>${fx(c.mashWater)} L</b> d'eau d'empâtage à <b>${fx(c.strike)} °C</b>.`});
   (r.mash?.steps||[]).forEach((m,i)=>st.push({k:'mash'+i,t:`${esc(m.name||'Palier')} : <b>${fx(num(m.temp))} °C</b> pendant ${num(m.min)} min`+(i===0?' (incorporer le grain)':''),timer:num(m.min)}));
+  if(sparge)st.push({k:'sgmash',t:'Avant rinçage : mesurer la densité du premier moût.',inp:[['sgMash','Densité premier moût','1,075']]});
   st.push({k:'sparge',t:sparge?`Rincer les drêches avec <b>${fx(c.sparge)} L</b> d'eau à ${num(r.mash?.sparge)||78} °C. Viser <b>${fx(c.preboil)} L</b> avant ébullition.`:`Retirer le sac de grain et bien l'égoutter. Viser <b>${fx(c.preboil)} L</b> avant ébullition.`});
+  st.push({k:'sgpre',t:`Début d'ébullition : mesurer la densité et le volume (prévus <b>${sg(c.preboil>0?1+(c.og-1)*c.V/c.preboil:0)}</b> et ${fx(c.preboil)} L).`,inp:[['sgPre','Densité début ébullition',sg(c.preboil>0?1+(c.og-1)*c.V/c.preboil:0)],['volPre','Volume (L)',fx(c.preboil)]]});
   const fwh=(r.hops||[]).filter(h=>h.use==='fwh');if(fwh.length)st.push({k:'fwh',t:'Houblons avant ébullition : '+fwh.map(h=>`${fN(num(h.g))} g ${esc(h.name)}`).join(', ')});
   const adds=(r.hops||[]).filter(h=>h.use==='boil').sort((a,c)=>num(c.time)-num(a.time));
   const othersBoil=(r.others||[]).filter(o=>o.when==='boil');
@@ -569,6 +593,7 @@ function brewDay(b,c){const st=brewSteps(b,c);b.checks=b.checks||{};const n=st.f
   const started=b.status!=='planned';
   return `<div class="two"><div><div class="sec-h"><h2>Déroulé guidé</h2><span class="small muted">${n}/${st.length} étapes</span></div>
    <div class="rows">${st.map(x=>`<div class="check ${b.checks[x.k]?'done':''}"><input type="checkbox" data-check="${x.k}" ${b.checks[x.k]?'checked':''} aria-label="Fait"><div class="txt">${x.t}
+    ${x.inp?`<div class="fr" style="margin-top:8px">${x.inp.map(([k,l,ph])=>`<label class="f">${l}<input data-bdin="${k}" inputmode="decimal" placeholder="${esc(ph)}" value="${esc(b[k]!=null&&b[k]!==''?String(b[k]).replace('.',','):'')}"></label>`).join('')}</div>`:''}
     ${x.input?`<div class="fr" style="margin-top:8px"><label class="f">DI mesurée<input id="ogIn" inputmode="decimal" placeholder="${sg(c.og)}" value="${esc(b.og||'')}"></label><label class="f">Volume (L)<input id="volIn" inputmode="decimal" value="${esc(b.volMeasured||'')}" placeholder="${fN(c.V)}"></label></div>`:''}
     </div>${x.timer?`<button class="btn sm" data-act="timer" data-min="${x.timer}" data-label="${esc(x.k==='boil'?'Ébullition':'Palier')}" data-adds='${esc(JSON.stringify(x.adds||[]))}'>⏱ ${x.timer} min</button>`:''}</div>`).join('')}</div>
    <div class="actions" style="margin-top:12px">${b.status==='planned'||b.status==='fermenting'&&false?'':''}${b.status!=='fermenting'&&b.status!=='packaged'&&b.status!=='done'?`<button class="btn pri" data-act="finishBrewday" data-id="${b.id}">Brassage terminé → fermentation</button>`:'<span class="note ok">Brassage terminé ✓</span>'}</div></div>
@@ -630,6 +655,7 @@ V.brassins.after=()=>{const f=()=>{if(!$('#pkCalc'))return;const v=num($('#pkVol
   const add=$('#pkAdd');if(add)add.onclick=()=>{const used=pkRead(true).map(p=>p.format);const nx=(FORMATS.find(x=>!used.includes(x[0]))||FORMATS[0])[0];$('#pkRows').insertAdjacentHTML('beforeend',pkRow(nx));wire();f()};
   wire();['pkVol','pkCo2','pkT','pkKegs'].forEach(id=>{const e=$('#'+id);if(e)e.oninput=e.onchange=f});const gi=$('#pkGL');if(gi)gi.oninput=()=>{delete gi.dataset.auto;f()};f();
   const bn=$('#bdNotes');if(bn){let tm;bn.oninput=()=>{clearTimeout(tm);tm=setTimeout(()=>{const b=byId('brews',R.a);if(!b)return;b.bdNotes=bn.value;b.bdNotesAt=Date.now();save();const st=$('#bdNotesSt');if(st)st.textContent='Enregistré'},600)};bn.onchange=bn.oninput}
+  $$('[data-bdin]').forEach(e=>e.onchange=()=>{const b=byId('brews',R.a);const k=e.dataset.bdin;let v=num(e.value);if(/^sg/.test(k)&&v>1.5&&v<1200)v=v/1000;b[k]=e.value.trim()===''?'':v;save()});
   $$('[data-ingqty]').forEach(e=>e.onchange=()=>ingQtyChange(byId('brews',R.a),e.dataset.ingqty,e.value));
   $$('[data-inglot]').forEach(e=>e.onchange=()=>{const b=byId('brews',R.a);b.ingLots=b.ingLots||{};b.ingLots[e.dataset.inglot]=e.value.trim();save()});
   $$('[data-check]').forEach(cb=>cb.onchange=()=>{const b=byId('brews',R.a);b.checks=b.checks||{};b.checks[cb.dataset.check]=cb.checked;save();cb.closest('.check').classList.toggle('done',cb.checked)});
@@ -1301,9 +1327,9 @@ function clientForm(c,then){const isNew=!c;c=c||{nom:'',type:'Bar / restaurant'}
 V.commandes=()=>{const t=today();const todo=coll('orders').filter(o=>o.status==='todo').sort((a,b)=>a.date<b.date?-1:1);
   const past=coll('orders').filter(o=>o.status!=='todo').sort((a,b)=>a.date<b.date?1:-1).slice(0,30);
   const row=o=>{const c=clientOf(o);const sh=o.status==='todo'?orderShort(o):0;
-    return `<div class="row click ord" data-act="editOrder" data-id="${o.id}"><div class="main"><b>${esc(c?c.nom:o.client||'—')}</b><span class="small muted">${o.num?esc(o.num)+' · ':''}${fD(o.date)} · ${linesTxt(o.lines)}${lotsTxt(o.lines)}${tapsTxt(o)}${o.dateReprise&&(o.taps||[]).length?' · reprise '+fD(o.dateReprise):''}${o.note?' · '+esc(o.note):''}</span></div>
-     <div class="ract">${o.status==='todo'?`${o.date<t?'<span class="badge warn">En retard</span>':o.date===t?'<span class="badge acc">Aujourd\'hui</span>':''}${sh?'<span class="badge warn">Stock insuffisant</span>':''}<button class="btn sm pri" data-act="deliver" data-id="${o.id}">Livrer</button>`
-     :o.status==='done'?`${(o.taps||[]).length&&!o.tapBack?`<button class="btn sm" data-act="tapBack" data-id="${o.id}">Tireuses rendues</button>`:''}<span class="badge ok">Livrée</span>${o.blId&&byId('bls',o.blId)?`<a class="btn sm" href="#/bl/${o.blId}">${esc(byId('bls',o.blId).ref)}</a>`:''}`:'<span class="badge">Annulée</span>'}</div></div>`};
+    return `<div class="row click" data-act="editOrder" data-id="${o.id}"><div class="main"><b>${esc(c?c.nom:o.client||'—')}</b><span class="small muted">${o.num?esc(o.num)+' · ':''}${fD(o.date)} · ${linesTxt(o.lines)}${lotsTxt(o.lines)}${tapsTxt(o)}${o.dateReprise&&(o.taps||[]).length?' · reprise '+fD(o.dateReprise):''}${o.note?' · '+esc(o.note):''}</span></div>
+     ${o.status==='todo'?`${o.date<t?'<span class="badge warn">En retard</span>':o.date===t?'<span class="badge acc">Aujourd\'hui</span>':''}${sh?'<span class="badge warn">Stock insuffisant</span>':''}<button class="btn sm pri" data-act="deliver" data-id="${o.id}">Livrer</button>`
+     :o.status==='done'?`${(o.taps||[]).length&&!o.tapBack?`<button class="btn sm" data-act="tapBack" data-id="${o.id}">Tireuses rendues</button>`:''}<span class="badge ok">Livrée</span>${o.blId&&byId('bls',o.blId)?`<a class="btn sm" href="#/bl/${o.blId}">${esc(byId('bls',o.blId).ref)}</a>`:''}`:'<span class="badge">Annulée</span>'}</div>`};
   const need={};todo.forEach(o=>o.lines.forEach(l=>{const k=l.beer+'|'+l.format;need[k]=(need[k]||0)+lineQty(l)}));
   return `<div class="head"><div><div class="kicker">${todo.length} à livrer</div><h1>Commandes</h1></div><div class="actions"><a class="btn" href="#/clients">Clients</a><button class="btn pri" data-act="newOrder">Nouvelle commande</button></div></div>
   <div class="two"><div><h2 style="margin-bottom:10px">À livrer</h2>${todo.length?`<div class="rows">${todo.map(row).join('')}</div>`:emptyBox('Rien à livrer','Note les commandes de tes clients : tu verras ce qu\'il faut préparer, et le BL se fera en un clic.','<button class="btn pri" data-act="newOrder">Nouvelle commande</button>')}</div>
@@ -1693,6 +1719,8 @@ const ACT={
  setPrime:el=>{const b=byId('brews',el.dataset.id);openDlg({title:'Sucre de resucrage',body:`<div class="fr"><label class="f">Sucre (g/L)<input name="gl" inputmode="decimal" value="${esc(String(Math.round(primeGL(b)*100)/100).replace('.',','))}"></label><label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="k" ${b.primeKegs!==false?'checked':''} style="width:auto"> Fûts resucrés aussi</label></div><p class="small muted">≈ +0,065 % d'alcool par g/L de sucre blanc.</p>`,
    onSubmit:f=>{const gl=num(fv(f,'gl'));const k=f.elements.k.checked;const L=packsOf(b).filter(p=>k||!isKeg(p.format)).reduce((a,p)=>a+num(p.qty)*(fmtOf(p.format)[2]||0),0);b.primeGL=gl;b.primeKegs=k;if(L)b.packSugar=Math.round(gl*L);toast('Alcool final : '+fx(abvFinal(b,calc(b.recipe||{})).tot)+' %')}})},
  unscale:el=>{const b=byId('brews',el.dataset.id),r=byId('recipes',b.recipeId);if(!r)return toast('Recette introuvable');b.scaleQty=false;save();recipeSyncDlg(r,[b])},
+ brewPrint:el=>{const b=byId('brews',el.dataset.id);let box=$('#printSheet');if(!box){box=document.createElement('div');box.id='printSheet';document.body.appendChild(box)}box.innerHTML=brewSheet(b);document.body.classList.add('print-brew');
+   const done=()=>{document.body.classList.remove('print-brew');window.removeEventListener('afterprint',done)};window.addEventListener('afterprint',done);setTimeout(()=>window.print(),50)},
  cliY:el=>{ui.cliY=el.dataset.v;render()},
  cliSuivi:el=>{const c=byId('clients',el.dataset.id),t=$('#cliSuivi').value.trim();if(!t)return toast('Écris la note de suivi');c.suivis=c.suivis||[];c.suivis.push({ts:Date.now(),texte:t});save();render()},
  editClient:el=>clientForm(byId('clients',el.dataset.id)),
