@@ -1614,17 +1614,20 @@ function eqForm(e,type){const isNew=!e;e=e||{type:type||'system',name:'',volume:
    onSubmit:f=>{const o={type:fv(f,'type'),name:fv(f,'name'),volume:num(fv(f,'volume')),efficiency:num(fv(f,'efficiency')),boil:num(fv(f,'boil')),evap:num(fv(f,'evap')),loss:num(fv(f,'loss')),capacity:num(fv(f,'capacity')),brand:fv(f,'brand')};if(!o.name){toast('Nom manquant');return false}
      if(isNew)S.equipment.push({id:uid(),...o});else Object.assign(e,o)}})}
 function nextLot(date){const base='L'+date.slice(2,4)+date.slice(5,7)+date.slice(8,10);const n=S.brews.filter(b=>(b.lot||'').startsWith(base)).length+1;return base+'-'+n}
+function fermClash(fid,start,end,exceptId){return S.brews.find(x=>x.id!==exceptId&&x.fermId===fid&&(x.status==='planned'||x.status==='fermenting')&&(()=>{let e=brewDates(x).fermEnd;if(x.status==='fermenting'&&e<today())e=today();return !(e<start||end<x.date)})())}
+function fermOpts(start,end,exceptId,sel){const free=[],busy=[];fermenters().forEach(f=>{const c=fermClash(f.id,start,end,exceptId);const lab=f.name+' · '+fN(num(f.capacity))+' L';if(c)busy.push(`<option value="${esc(f.id)}" disabled ${f.id===sel?'selected':''}>${esc(lab)} : pris par ${esc(c.name)}</option>`);else free.push(`<option value="${esc(f.id)}" ${f.id===sel?'selected':''}>${esc(lab)}</option>`)});
+  return `<option value="">${free.length?'— à choisir —':'— aucun fermenteur libre —'}</option>`+free.join('')+(busy.length?`<optgroup label="Occupés sur ces dates">${busy.join('')}</optgroup>`:'')}
 function brewForm(b,recipeId){const isNew=!b;if(!S.recipes.length){toast('Crée d\'abord une recette');go('/recettes/edit/new');return}
   b=b||{recipeId:recipeId||S.recipes[0].id,date:ui.brewDate||today(),fermId:'',volume:''};ui.brewDate='';
   openDlg({title:isNew?'Nouveau brassin':'Modifier le brassin',body:`
    <label class="f">Recette<select name="recipeId">${optH(S.recipes.map(r=>[r.id,r.name]),b.recipeId)}</select></label>
    <div class="fr"><label class="f">Date de brassage<input type="date" name="date" value="${esc(b.date)}"></label><label class="f">Volume (L)<input name="volume" inputmode="decimal" value="${esc(b.volume)}"></label></div>
    <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="scale" ${b.scaleQty?'checked':''} style="width:auto"> Adapter les quantités d'ingrédients au volume du brassin</label>
-   <label class="f">Fermenteur<select name="fermId">${optH([['','— à choisir —'],...fermenters().map(f=>[f.id,f.name+' · '+fN(num(f.capacity))+' L'])],b.fermId)}</select></label>
+   <label class="f">Fermenteur<select name="fermId" data-v="${esc(b.fermId||'')}"></select></label>
    <div id="bInfo"></div>`,submit:isNew?'Planifier':'Enregistrer',
    onOpen:f=>{const upd=()=>{const r=byId('recipes',f.elements.recipeId.value);if(!r)return;if(!num(f.elements.volume.value)||f.elements.volume.dataset.auto){f.elements.volume.value=r.volume;f.elements.volume.dataset.auto=1}
        const tmp={date:f.elements.date.value||today(),recipe:r};const d=brewDates(tmp);const scale=num(f.elements.volume.value)/(num(r.volume)||1);const miss=check(needsOf(r,scale)).filter(x=>x.missing>1e-6);
-       const fid=f.elements.fermId.value;const clash=fid&&S.brews.find(x=>x.id!==b.id&&x.fermId===fid&&(x.status==='planned'||x.status==='fermenting')&&!(brewDates(x).fermEnd<tmp.date||d.fermEnd<x.date));
+       const fs=f.elements.fermId;const cur=fs.value||fs.dataset.v||'';fs.innerHTML=fermOpts(tmp.date,d.fermEnd,b.id,cur);fs.value=cur;delete fs.dataset.v;const fid=fs.value;const clash=fid&&fermClash(fid,tmp.date,d.fermEnd,b.id);
        $('#bInfo',f).innerHTML=`<div class="note">Brassage ${fD(tmp.date)} → fin de fermentation ${fD(d.fermEnd)}${d.dry.length?' · dry hop '+d.dry.map(x=>fD(x.date)).join(', '):''}</div>`+(clash?`<div class="note warn" style="margin-top:8px">Ce fermenteur est pris par ${esc(clash.name)} (${fD(clash.date)} → ${fD(brewDates(clash).fermEnd)}).</div>`:'')+(miss.length?`<div class="note warn" style="margin-top:8px">Manque au grenier : ${miss.map(x=>`${esc(x.name)} ${fN(x.missing)} ${esc(x.unit)}`).join(', ')}</div>`:needsOf(r).length?'<div class="note ok" style="margin-top:8px">Le grenier couvre ce brassin.</div>':'')};
      f.elements.volume.oninput=()=>{delete f.elements.volume.dataset.auto};if(isNew)f.elements.volume.dataset.auto=1;f.oninput=f.onchange=upd;upd()},
    onSubmit:f=>{const r=byId('recipes',fv(f,'recipeId'));const vol=num(fv(f,'volume'))||num(r.volume);
