@@ -373,9 +373,9 @@ const isPacked=b=>b.status==='packaged'||b.status==='done';
 function primeGL(b){if(b.primeGL!=null&&b.primeGL!=='')return num(b.primeGL);if(num(b.packSugar)){const bl=packsOf(b).filter(p=>!isKeg(p.format)).reduce((a,p)=>a+num(p.qty)*(fmtOf(p.format)[2]||0),0);if(bl)return num(b.packSugar)/bl}return 0}
 function primeEst(b){const r=b.recipe||{};return carbSugar(num(r.carb)||2.4,num(r.packTemp)||num(r.ferm?.[0]?.temp)||20,1).gl}
 /* alcool final : mesuré (DI / dernière densité) ou prévu, + resucrage (réel si conditionné, estimé sinon) */
-function abvFinal(b,c){const og=num(b.og)||c.og,cur=lastSg(b);const meas=!!(cur&&og);const base=meas?abvHx(og,cur):c.abv;const pk=isPacked(b);const gl=pk?primeGL(b):primeEst(b);const add=gl*PRIME_ABV;
+function abvFinal(b,c){const og=num(b.og)||c.og,cur=lastSg(b);const meas=!!(cur&&og&&cur<og);const base=meas?abvHx(og,cur):num(b.og)>1?abvHx(og,1+(og-1)*(1-(num(c.att)||75)/100)):c.abv;const pk=isPacked(b);const gl=pk?primeGL(b):primeEst(b);const add=gl*PRIME_ABV;
   return {base,add,tot:base+add,meas,pk,gl,kegs:pk?b.primeKegs!==false&&packsOf(b).some(p=>isKeg(p.format)):true}}
-function lastSg(b){const r=(b.readings||[]).filter(x=>num(x.sg)>0);return r.length?num(r[r.length-1].sg):0}
+function lastSg(b){const r=(b.readings||[]).filter(x=>num(x.sg)>0&&x.note!=='DI');return r.length?num(r[r.length-1].sg):0}
 
 
 /* ================= stock de bière (produits finis) ================= */
