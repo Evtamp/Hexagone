@@ -164,7 +164,7 @@ label.cb input{width:auto}
 .line{display:grid;gap:6px;align-items:center}
 .line .x{border:0;background:none;color:var(--muted);cursor:pointer;font-size:20px;padding:0 4px}
 .l-malt{grid-template-columns:minmax(120px,1fr) 80px 70px 70px 28px}
-.l-hop{grid-template-columns:minmax(110px,1fr) 70px 64px 118px 64px 28px}
+.l-hop{grid-template-columns:minmax(110px,1fr) 70px 64px 118px 64px 60px 28px}
 .l-other{grid-template-columns:minmax(120px,1fr) 70px 80px 110px 28px}
 .l-mash{grid-template-columns:1fr 80px 80px 28px}
 .l-ferm{grid-template-columns:1fr 70px 70px 28px}
@@ -319,8 +319,8 @@ function calc(r){
   const og=V>0?1+pts/V/1000:1;
   const att=num(r.yeast?.att)||75;const fg=1+(og-1)*(1-att/100);const abv=abvHx(og,fg);
   const srm=mcu>0?1.4922*Math.pow(mcu,0.6859):0;const ebc=srm*1.97;
-  let ibu=0;(r.hops||[]).forEach(h=>{if(h.use!=='boil'&&h.use!=='fwh')return;/* hors flamme, whirlpool et dry hop : pas d'amertume comptée */const g=num(h.g),aa=num(h.aa)/100;let t,f=1;
-    if(h.use==='fwh'){t=boil;f=1.1}else t=Math.min(num(h.time),boil);
+  let ibu=0;(r.hops||[]).forEach(h=>{if(h.use==='dry')return;const g=num(h.g),aa=num(h.aa)/100;let t,f=1;
+    if(h.use==='fwh'){t=boil;f=1.1}else if(h.use==='boil')t=Math.min(num(h.time),boil);else t=hopLateT(h);
     ibu+=1.65*Math.pow(0.000125,og-1)*(1-Math.exp(-0.04*t))/4.15*aa*g*1000/V*f});
   const evap=num(sys.evap)||3,loss=sys.loss!=null&&sys.loss!==''?num(sys.loss):1,absorb=0.8;
   const preboil=V+loss+evap*boil/60;
@@ -337,6 +337,10 @@ function carbSugar(vol,tempC,liters){const F=tempC*9/5+32;const resid=3.0378-0.0
 function ogToPlato(og){return 259-259/og}
 /* formules reprises d'Hexagone */
 const abvHx=(di,df)=>di>0?133*(di-df)/di:0;
+/* hors flamme / whirlpool : Tinseth avec un temps équivalent ébullition = durée × vitesse d'isomérisation relative à 100 °C (Malowicki & Shellhammer) */
+const hopTempDef=h=>h.use==='flameout'?95:80;
+const isoRel=T=>T>=100?1:T<60?0:2.39e11*Math.exp(-9773/(T+273.15));
+const hopLateT=h=>{const T=num(h.temp)||hopTempDef(h);const min=num(h.time)||(h.use==='flameout'?10:20);return min*isoRel(T)};
 const sgFromPlato=P=>{let lo=0.99,hi=1.2;for(let i=0;i<60;i++){const m=(lo+hi)/2;if(platoDC(m)<P)lo=m;else hi=m}return (lo+hi)/2};
 const platoDC=sg=>135.997*sg**3-630.272*sg**2+1111.14*sg-616.868;   // De Clerck
 function brewDates(b){const r=b.recipe||{};let d=b.date;const steps=(r.ferm||[]).map(f=>{const s={...f,start:d};d=addDays(d,num(f.days));s.end=d;return s});
@@ -539,7 +543,7 @@ function brewSteps(b,c){const r=b.recipe,st=[];const sparge=r.mash?.method!=='bi
   const adds=(r.hops||[]).filter(h=>h.use==='boil').sort((a,c)=>num(c.time)-num(a.time));
   const othersBoil=(r.others||[]).filter(o=>o.when==='boil');
   st.push({k:'boil',t:`Ébullition <b>${c.boil} min</b>`+(adds.length?'<div class="small" style="margin-top:4px">'+adds.map(h=>`• à ${num(h.time)} min de la fin : ${fN(num(h.g))} g ${esc(h.name)}`).join('<br>')+'</div>':'')+(othersBoil.length?'<div class="small">'+othersBoil.map(o=>`• ${esc(o.name)} ${fN(num(o.qty))} ${esc(o.unit)}`).join('<br>')+'</div>':''),timer:c.boil,adds:adds.map(h=>({at:num(h.time),label:`${fN(num(h.g))} g ${h.name}`}))});
-  const late=(r.hops||[]).filter(h=>h.use==='flameout'||h.use==='whirlpool');if(late.length)st.push({k:'late',t:'Hors flamme / whirlpool : '+late.map(h=>`${fN(num(h.g))} g ${esc(h.name)}${num(h.time)?' ('+num(h.time)+' min)':''}`).join(', ')});
+  const late=(r.hops||[]).filter(h=>h.use==='flameout'||h.use==='whirlpool');if(late.length)st.push({k:'late',t:'Hors flamme / whirlpool : '+late.map(h=>`${fN(num(h.g))} g ${esc(h.name)} (${num(h.time)?num(h.time)+' min, ':''}${fN(num(h.temp)||hopTempDef(h))} °C)`).join(', ')});
   const tf=num(r.ferm?.[0]?.temp)||19;
   st.push({k:'cool',t:`Refroidir le moût à <b>${tf} °C</b> et le transférer dans le fermenteur${byId('equipment',b.fermId)?' '+esc(byId('equipment',b.fermId).name):''}.`});
   st.push({k:'og',t:`Mesurer la densité initiale (prévue <b>${sg(c.og)}</b>) et le volume (prévu ${fN(c.V)} L).`,input:true});
@@ -685,7 +689,7 @@ function recipeEditor(){
   const r=ui.draft;
   const opt=(arr,sel)=>arr.map(v=>Array.isArray(v)?`<option value="${esc(v[0])}" ${String(v[0])===String(sel)?'selected':''}>${esc(v[1])}</option>`:`<option ${v===sel?'selected':''}>${esc(v)}</option>`).join('');
   const malt=(m,i)=>`<div class="line l-malt" data-i="${i}"><input list="dl-malts" data-k="malts.${i}.name" value="${esc(m.name)}" placeholder="Malt ou sucre"><input inputmode="decimal" data-k="malts.${i}.kg" value="${esc(m.kg)}" placeholder="kg"><input inputmode="decimal" data-k="malts.${i}.ebc" value="${esc(m.ebc)}" placeholder="EBC"><input inputmode="decimal" data-k="malts.${i}.extract" value="${esc(m.extract)}" placeholder="Extr. %"><button type="button" class="x" data-act="rm" data-list="malts" data-i="${i}" aria-label="Retirer">×</button></div>`;
-  const hop=(h,i)=>`<div class="line l-hop"><input list="dl-hops" data-k="hops.${i}.name" value="${esc(h.name)}" placeholder="Houblon"><input inputmode="decimal" data-k="hops.${i}.g" value="${esc(h.g)}" placeholder="g"><input inputmode="decimal" data-k="hops.${i}.aa" value="${esc(h.aa)}" placeholder="α %"><select data-k="hops.${i}.use">${opt(HOP_USE,h.use)}</select><input inputmode="decimal" data-k="hops.${i}.time" value="${esc(h.time)}" placeholder="${h.use==='dry'?'jour':'min'}" title="${h.use==='dry'?'Jour après le brassage':'Minutes'}"><button type="button" class="x" data-act="rm" data-list="hops" data-i="${i}" aria-label="Retirer">×</button></div>`;
+  const hop=(h,i)=>`<div class="line l-hop"><input list="dl-hops" data-k="hops.${i}.name" value="${esc(h.name)}" placeholder="Houblon"><input inputmode="decimal" data-k="hops.${i}.g" value="${esc(h.g)}" placeholder="g"><input inputmode="decimal" data-k="hops.${i}.aa" value="${esc(h.aa)}" placeholder="α %"><select data-k="hops.${i}.use">${opt(HOP_USE,h.use)}</select><input inputmode="decimal" data-k="hops.${i}.time" value="${esc(h.time)}" placeholder="${h.use==='dry'?'jour':'min'}" title="${h.use==='dry'?'Jour après le brassage':h.use==='flameout'||h.use==='whirlpool'?'Durée de contact à chaud (min)':'Minutes'}">${h.use==='flameout'||h.use==='whirlpool'?`<input inputmode="decimal" data-k="hops.${i}.temp" value="${esc(h.temp||'')}" placeholder="${hopTempDef(h)}" title="Température du moût pendant le contact (°C)">`:'<span></span>'}<button type="button" class="x" data-act="rm" data-list="hops" data-i="${i}" aria-label="Retirer">×</button></div>`;
   const oth=(o,i)=>`<div class="line l-other"><input data-k="others.${i}.name" value="${esc(o.name)}" placeholder="Épice, sucre, sel…"><input inputmode="decimal" data-k="others.${i}.qty" value="${esc(o.qty)}" placeholder="Qté"><select data-k="others.${i}.unit">${opt(UNITS,o.unit||'g')}</select><select data-k="others.${i}.when">${opt([['boil','Ébullition'],['mash','Empâtage'],['ferm','Fermentation'],['pack','Conditionnement']],o.when)}</select><button type="button" class="x" data-act="rm" data-list="others" data-i="${i}" aria-label="Retirer">×</button></div>`;
   const mash=(m,i)=>`<div class="line l-mash"><input data-k="mash.steps.${i}.name" value="${esc(m.name)}" placeholder="Palier"><input inputmode="decimal" data-k="mash.steps.${i}.temp" value="${esc(m.temp)}" placeholder="°C"><input inputmode="numeric" data-k="mash.steps.${i}.min" value="${esc(m.min)}" placeholder="min"><button type="button" class="x" data-act="rm" data-list="mash.steps" data-i="${i}" aria-label="Retirer">×</button></div>`;
   const ferm=(f,i)=>`<div class="line l-ferm"><input data-k="ferm.${i}.name" value="${esc(f.name)}" placeholder="Étape"><input inputmode="decimal" data-k="ferm.${i}.temp" value="${esc(f.temp)}" placeholder="°C"><input inputmode="numeric" data-k="ferm.${i}.days" value="${esc(f.days)}" placeholder="jours"><button type="button" class="x" data-act="rm" data-list="ferm" data-i="${i}" aria-label="Retirer">×</button></div>`;
@@ -695,8 +699,8 @@ function recipeEditor(){
    <div class="card"><h2 style="margin-bottom:10px">Informations</h2><div class="fr"><label class="f">Nom de la recette<input data-k="name" value="${esc(r.name)}" placeholder="ex. Super Nièvre"></label><label class="f">Style<input list="dl-styles" data-k="style" value="${esc(r.style)}" placeholder="Choisir ou saisir"></label></div>
     <div class="fr" style="margin-top:10px"><label class="f">Installation<select data-k="systemId">${opt([['','— aucune —'],...systems().map(s=>[s.id,s.name])],r.systemId)}</select></label><label class="f">Volume en fermenteur (L)<input inputmode="decimal" data-k="volume" value="${esc(r.volume)}"></label><label class="f">Rendement (%)<input inputmode="decimal" data-k="efficiency" value="${esc(r.efficiency)}"></label><label class="f">Ébullition (min)<input inputmode="numeric" data-k="boil" value="${esc(r.boil)}"></label></div></div>
    <div class="card sec"><div class="sec-h"><h2>Malts et sucres</h2><span class="small muted" id="kgTot"></span></div><div class="line l-malt lh"><span>Nom</span><span>kg</span><span>EBC</span><span>Extrait %</span><span></span></div><div class="lines">${r.malts.map(malt).join('')}</div><button class="btn sm" data-act="add" data-list="malts" style="margin-top:8px">+ Ajouter un malt</button></div>
-   <div class="card sec"><div class="sec-h"><h2>Houblons</h2><span class="small muted" id="ibuTot"></span></div><div class="line l-hop lh"><span>Nom</span><span>g</span><span>α %</span><span>Usage</span><span>min / jour</span><span></span></div><div class="lines">${r.hops.map(hop).join('')}</div><button class="btn sm" data-act="add" data-list="hops" style="margin-top:8px">+ Ajouter un houblon</button>
-    <div class="small muted" style="margin-top:8px">Ébullition : minutes avant la fin. Dry hop : jour après le brassage.</div></div>
+   <div class="card sec"><div class="sec-h"><h2>Houblons</h2><span class="small muted" id="ibuTot"></span></div><div class="line l-hop lh"><span>Nom</span><span>g</span><span>α %</span><span>Usage</span><span>min / jour</span><span>°C</span><span></span></div><div class="lines">${r.hops.map(hop).join('')}</div><button class="btn sm" data-act="add" data-list="hops" style="margin-top:8px">+ Ajouter un houblon</button>
+    <div class="small muted" style="margin-top:8px">Ébullition : minutes avant la fin. Hors flamme / whirlpool : durée de contact et température du moût (amertume réduite selon la température, nulle sous 60 °C). Dry hop : jour après le brassage, ne compte pas dans les IBU.</div></div>
    <div class="card sec"><h2 style="margin-bottom:10px">Levure</h2><div class="fr"><label class="f">Nom<input list="dl-yeasts" data-k="yeast.name" value="${esc(r.yeast.name)}"></label><label class="f">Quantité<input inputmode="decimal" data-k="yeast.qty" value="${esc(r.yeast.qty)}"></label><label class="f">Unité<select data-k="yeast.unit">${opt(['sachet','g','mL'],r.yeast.unit)}</select></label><label class="f">Atténuation (%)<input inputmode="decimal" data-k="yeast.att" value="${esc(r.yeast.att)}" placeholder="75"></label></div><div class="small muted" id="attNote" style="margin-top:8px"></div></div>
    <div class="card sec"><h2 style="margin-bottom:10px">Autres ingrédients</h2><div class="lines">${r.others.map(oth).join('')}</div><button class="btn sm" data-act="add" data-list="others" style="margin-top:8px">+ Ajouter un ingrédient</button></div>
    <div class="card sec"><h2 style="margin-bottom:10px">Empâtage</h2><div class="fr"><label class="f">Méthode<select data-k="mash.method">${opt([['sparge','Avec rinçage des drêches'],['biab','Sans rinçage (BIAB, tout-en-un)']],r.mash.method)}</select></label><label class="f">Ratio eau/grain (L/kg)<input inputmode="decimal" data-k="mash.ratio" value="${esc(r.mash.ratio)}"></label><label class="f">Eau de rinçage (°C)<input inputmode="decimal" data-k="mash.sparge" value="${esc(r.mash.sparge)}"></label></div>
@@ -723,7 +727,7 @@ function updStats(){const r=ui.draft;if(!r||!$('#stats'))return;const c=calc(r);
   const ch=check(needsOf(r)).filter(x=>x.missing>1e-6);
   $('#stockChk').innerHTML=!needsOf(r).length?'':ch.length?`<div class="note warn"><b>Manque au grenier :</b><br>${ch.map(x=>`${esc(x.name)} : ${fN(x.missing)} ${esc(x.unit)}`).join('<br>')}</div>`:'<div class="note ok">Le grenier couvre cette recette.</div>'}
 V.recettes.after=()=>{if(R.a!=='edit'||!ui.draft)return;updStats();
-  $('#app').oninput=$('#app').onchange=e=>{const k=e.target.dataset.k;if(!k)return;const r=ui.draft;setPath(r,k,e.target.value);
+  $('#app').oninput=$('#app').onchange=e=>{const k=e.target.dataset.k;if(!k||!ui.draft)return;const r=ui.draft;setPath(r,k,e.target.value);
     // auto-remplissage depuis la bibliothèque
     const m=k.match(/^(malts|hops)\.(\d+)\.name$/);if(m&&e.type==='change'){const lib=m[1]==='malts'?LIB.malts:LIB.hops;const hit=lib.find(x=>norm(x[0])===norm(e.target.value));const st=findIng(e.target.value);const line=r[m[1]][+m[2]];
       if(m[1]==='malts'){const ebc=st&&st.ebc!==''&&st.ebc!=null?st.ebc:hit?.[1];const ex=st&&st.extract?st.extract:hit?.[2];if(ebc!=null&&line.ebc==='')line.ebc=ebc;if(ex!=null&&line.extract==='')line.extract=ex}
@@ -846,7 +850,7 @@ V.outils=()=>{const F=(id,l,v,ph='')=>`<label class="f">${l}<input data-i="${id}
   const body={
    alcool:`<div class="fr">${F('og','Densité initiale (DI)','1,050')}${F('fg','Densité finale (DF)','1,010')}</div>`,
    plato:`<div class="fr">${F('sg','Densité (SG)','1,050')}${F('p','°Plato','12')}</div><p class="small muted">Remplis l'une ou l'autre case : chaque conversion s'affiche dessous.</p>`,
-   ibu:`<div class="fr">${F('v','Volume (L)','20')}${F('bg','Densité ébullition','1,045')}</div><div class="fr">${F('g','Houblon (g)','30')}${F('aa','Alpha %','12')}${F('min','Minutes','60')}</div>`,
+   ibu:`<div class="fr">${F('v','Volume (L)','20')}${F('bg','Densité ébullition','1,045')}</div><div class="fr">${F('g','Houblon (g)','30')}${F('aa','Alpha %','12')}${F('min','Minutes','60')}${F('T','Température (°C)','100')}</div><p class="small muted">Laisse 100 °C pour l'ébullition. Pour un hors flamme ou un whirlpool, indique la température du moût et la durée de contact.</p>`,
    ebc:`<div class="fr">${F('v','Volume final (L)','20')}</div><div class="fr">${F('k1','Malt 1 (kg)','4')}${F('e1','EBC','4')}</div><div class="fr">${F('k2','Malt 2 (kg)','0,5')}${F('e2','EBC','60')}</div><div class="fr">${F('k3','Malt 3 (kg)','')}${F('e3','EBC','')}</div>`,
    empatage:`<div class="fr">${F('kg','Grain (kg)','5')}${F('r','Eau/grain (L/kg)','3')}</div><div class="fr">${F('tm','Palier visé (°C)','67')}${F('tg','Grain (°C)','20')}</div>`,
    dilution:`<div class="fr">${F('sg','Densité actuelle','1,060')}${F('v','Volume (L)','20')}${F('tg','Densité visée','1,050')}</div>`,
@@ -858,7 +862,7 @@ V.outils=()=>{const F=(id,l,v,ph='')=>`<label class="f">${l}<input data-i="${id}
 const TOOL_RUN={
  alcool:g=>{const di=g('og'),df=g('fg');if(!(di>1)||!df)return '';const Pi=platoDC(di),Pf=platoDC(df);const AA=(1-Pf/Pi)*100,ER=0.1808*Pi+0.8192*Pf,AR=(1-ER/Pi)*100;const pM=(Pi-ER)/(2.0665-0.010665*Pi),pV=pM*df/0.791;
    return `<div class="res">${fx(abvHx(di,df),2)} %</div><div class="muted">ABV : 133 × (DI − DF) / DI</div><table class="tbl" style="margin-top:8px"><tr><td>°Plato initial</td><td class="n">${fx(Pi)} °P</td></tr><tr><td>°Plato final</td><td class="n">${fx(Pf)} °P</td></tr><tr><td>Atténuation apparente</td><td class="n">${fx(AA)} %</td></tr><tr><td>Extrait réel</td><td class="n">${fx(ER,2)} °P</td></tr><tr><td>Atténuation réelle</td><td class="n">${fx(AR)} %</td></tr><tr><td>% masse alcool</td><td class="n">${fx(pM,2)} %</td></tr><tr><td>% vol. alcool</td><td class="n">${fx(pV,2)} %</td></tr></table>`},
- ibu:g=>{const v=g('v'),bg=g('bg'),gr=g('g'),aa=g('aa')/100,m=g('min');const u=1.65*Math.pow(0.000125,bg-1)*(1-Math.exp(-0.04*m))/4.15;const ibu=v?u*aa*gr*1000/v:0;return `<div class="res">${Math.round(ibu)} IBU</div><div class="muted">utilisation ${fx(u*100)} % · hors flamme, whirlpool et dry hop ne comptent pas</div>`},
+ ibu:g=>{const v=g('v'),bg=g('bg'),gr=g('g'),aa=g('aa')/100,m=g('min');const T=g('T')||100;const u=1.65*Math.pow(0.000125,bg-1)*(1-Math.exp(-0.04*m*isoRel(T)))/4.15;const ibu=v?u*aa*gr*1000/v:0;return `<div class="res">${Math.round(ibu)} IBU</div><div class="muted">utilisation ${fx(u*100)} % · un dry hop ne compte pas</div>`},
  ebc:g=>{const v=g('v');let mcu=0;[1,2,3].forEach(i=>{const k=g('k'+i),e=g('e'+i);const L=(e*0.508+0.76)/1.3546;if(v)mcu+=k*2.20462*L/(v*0.264172)});const ebc=mcu>0?1.4922*Math.pow(mcu,0.6859)*1.97:0;return `<div class="tool-row"><div><div class="res">${Math.round(ebc)} EBC</div></div><div class="swatch" style="background:${ebcColor(ebc)}"></div></div>`},
  empatage:g=>{const kg=g('kg'),r=g('r'),tm=g('tm'),tg=g('tg');const tw=r?tm+0.41/r*(tm-tg):0;return `<div class="res">${fx(tw)} °C</div><div class="muted">eau d'empâtage · ${fx(kg*r)} L</div>`},
  dilution:g=>{const sv=g('sg'),v=g('v'),tg=g('tg');const add=tg>1?v*(sv-1)/(tg-1)-v:0;return add>=0?`<div class="res">${fx(add)} L</div><div class="muted">d'eau à ajouter</div>`:`<div class="res">${fx(-add)} L</div><div class="muted">à évaporer</div>`},
