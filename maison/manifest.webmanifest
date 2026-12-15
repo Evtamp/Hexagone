@@ -3,6 +3,7 @@
   "short_name": "Brassage maison",
   "description": "Copie perso hors ligne de Brassage, pour les brassins maison. Pas de synchro.",
   "lang": "fr",
+  "id": "./maison",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
