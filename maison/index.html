@@ -266,6 +266,7 @@ const KEY='maison.v1';
 const empty=()=>({v:1,brewery:'',equipment:[],ingredients:[],recipes:[],brews:[],shopping:[],moves:[],stock:[],stockMoves:[],clients:[],orders:[],bls:[],company:{},tasks:[],prodHx:{brews:[],packs:[]},prices:{}});
 let S=load();
 function load(){try{const j=JSON.parse(lsGet(KEY));if(j&&j.v===1)return Object.assign(empty(),j)}catch(e){}return empty()}
+function keepOnlyRecipes(){S={...empty(),recipes:S.recipes||[]};save()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Sauvegarde impossible sur cet appareil')}syncPush()}
 /* ================= synchro entre appareils (Firebase, nœud « brassage ») =================
    Chaque collection est stockée en texte JSON sous brassage/<clé>. Une modification locale
@@ -444,15 +445,15 @@ const isLow=i=>num(i.alert)>0&&num(i.qty)<=num(i.alert);
 
 /* ================= navigation ================= */
 const ICONS={planning:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',commandes:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',bl:'<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>',clients:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 4.5a3 3 0 0 1 0 6M18 14c2 .8 3 2.8 3 6"/>',menu:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',stock:'<path d="M10 2h4v4l2 3v12a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9l2-3z"/><path d="M8 13h8"/>',brasserie:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',brassins:'<path d="M7 3h10v10l-5 7-5-7z"/><path d="M7 8h10M12 20v2"/>',recettes:'<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11M9 8h6"/>',grenier:'<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',courses:'<path d="M4 5h2l2 11h10l2-8H7"/><circle cx="9" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/>',equipement:'<path d="M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/>',outils:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h2M12 18h4"/>'};
-const VIEWS=[['brasserie','Brasserie'],['brassins','Brassins'],['planning','Planning'],['recettes','Recettes'],['grenier','Grenier'],['stock','Stock bière'],['commandes','Commandes'],['bl','BL'],['clients','Clients'],['courses','Courses'],['equipement','Équipement'],['outils','Outils']];
-const BOTTOM=['brasserie','planning','brassins','commandes','menu'];
+const VIEWS=[['brasserie','Brasserie'],['brassins','Brassins'],['recettes','Recettes'],['grenier','Grenier'],['stock','Stock bière'],['courses','Courses'],['equipement','Équipement'],['outils','Outils']];
+const BOTTOM=['brasserie','brassins','recettes','grenier','menu'];
 let R={view:'brasserie',a:'',b:''};
 const ui={fam:'Tous',q:'',brewTab:'jour',tool:'',draft:null};
 const ic=k=>`<svg class="i" viewBox="0 0 24 24">${ICONS[k]}</svg>`;
 function parse(){const h=location.hash.replace(/^#\/?/,'').split('/');R={view:h[0]||'brasserie',a:h[1]||'',b:h[2]||''}}
 function nav(){const BV=[...VIEWS,['menu','Plus']];$('#tabs').innerHTML=VIEWS.map(([k,l])=>`<a href="#/${k}" class="${R.view===k?'on':''}">${l}</a>`).join('');
   $('#bottom').innerHTML=BOTTOM.map(k=>BV.find(v=>v[0]===k)).map(([k,l])=>`<a href="#/${k}" class="${R.view===k||(k==='menu'&&!BOTTOM.includes(R.view))?'on':''}">${ic(k)}<span>${l}</span></a>`).join('')}
-function render(){document.body.classList.remove('print-brew');parse();nav();try{if(fixHxCartons())save()}catch(e){}const f=V[R.view]||V.brasserie;try{$('#app').innerHTML=f();if(f.after)f.after()}catch(e){console.error(e);$('#app').innerHTML=emptyBox('Cette page n\'a pas pu s\'afficher','Erreur : '+esc(e&&e.message||e)+'. Envoie une capture de ce message.')}renderTimer();
+function render(){document.body.classList.remove('print-brew');parse();nav();try{if(fixHxCartons())save()}catch(e){}const f=(['planning','commandes','bl','clients'].includes(R.view)?null:V[R.view])||V.brasserie;try{$('#app').innerHTML=f();if(f.after)f.after()}catch(e){console.error(e);$('#app').innerHTML=emptyBox('Cette page n\'a pas pu s\'afficher','Erreur : '+esc(e&&e.message||e)+'. Envoie une capture de ce message.')}renderTimer();
   document.title=(VIEWS.find(v=>v[0]===R.view)||[0,''])[1]?((VIEWS.find(v=>v[0]===R.view))[1]+' · Brassage maison'):'Brassage maison'}
 const emptyBox=(t,s,btn='')=>`<div class="empty"><b>${t}</b>${s}${btn?`<div>${btn}</div>`:''}</div>`;
 function go(h){if(location.hash==='#'+h)render();else location.hash=h}
@@ -1566,13 +1567,11 @@ function hexagoneSalesDialog(j){const D=hexagoneSales(j);if(!D)return toast('Ce 
 /* ---------- Réglages ---------- */
 V.reglages=()=>`<div class="head"><h1>Réglages</h1></div><div class="grid">
   <div class="card"><h2>Ma brasserie</h2><label class="f" style="margin-top:10px">Nom affiché<input id="bName" value="${esc(S.brewery)}" placeholder="Ma brasserie"></label>
-   <p class="small muted" style="margin-top:10px">En-tête des bons de livraison :</p>
-   ${[['adresse','Adresse'],['cp','Code postal'],['ville','Ville'],['tel','Téléphone'],['email','E-mail'],['siret','SIRET'],['tva','N° TVA intracommunautaire'],['banque','Banque (pour les virements)'],['iban','IBAN'],['bic','BIC']].map(([k,l])=>`<label class="f" style="margin-top:6px">${l}<input id="co_${k}" value="${esc((S.company||{})[k]||'')}"></label>`).join('')}<div class="actions" style="margin-top:10px"><button class="btn pri" data-act="saveName">Enregistrer</button></div></div>
-  ${tarifCard()}
+<div class="actions" style="margin-top:10px"><button class="btn pri" data-act="saveName">Enregistrer</button></div></div>
   <div class="card"><h2>Copie maison (hors ligne)</h2><p class="small">Cette copie est à toi seul : elle n'est <b>pas synchronisée</b> et ne touche jamais aux données de la brasserie. Tout reste dans ce navigateur, sur cet appareil.</p><p class="small muted">Pense à exporter une sauvegarde (.json) de temps en temps : si tu vides les données du navigateur, elles sont perdues. Le même fichier .json se réimporte sur un autre appareil.</p></div>
   <div class="card"><h2>Sauvegarde</h2><p class="small muted">Exporte régulièrement une copie de sécurité (.json). Elle sert aussi à revenir en arrière.</p><div class="actions"><button class="btn pri" data-act="export">Exporter (.json)</button><label class="btn">Importer<input type="file" id="importFile" accept=".json,application/json" hidden></label></div></div>
-  <div class="card"><h2>Reprendre les données d'Hexagone</h2><p class="small muted">Dans Hexagone : Paramètres → « Exporter toutes les données (JSON) ». Choisis ensuite ce fichier ici. Fais-le dans l'ordre : MP, puis recettes, puis cuves et brassins en cours. Chaque étape reprend les données de la précédente.</p><div class="actions"><label class="btn pri">Importer les MP<input type="file" id="hxFile" accept=".json,application/json" hidden></label><label class="btn pri">Importer les recettes<input type="file" id="hxRecFile" accept=".json,application/json" hidden></label><label class="btn pri">Importer cuves et brassins en cours<input type="file" id="hxFermFile" accept=".json,application/json" hidden></label><label class="btn pri">Importer le stock de bière<input type="file" id="hxStockFile" accept=".json,application/json" hidden></label><label class="btn pri">Importer clients, commandes et BL<input type="file" id="hxSalesFile" accept=".json,application/json" hidden></label><label class="btn pri">Importer le planning<input type="file" id="hxPlanFile" accept=".json,application/json" hidden></label><label class="btn pri">Importer l'historique de production<input type="file" id="hxProdFile" accept=".json,application/json" hidden></label></div></div>
-  <div class="card"><h2>Données</h2><p class="small muted">Charger l'exemple remplace les données actuelles.</p><div class="actions"><button class="btn" data-act="demo">Charger un exemple</button><button class="btn danger" data-act="reset">Tout effacer</button></div></div></div>`;
+  <div class="card"><h2>Reprendre des recettes d'Hexagone</h2><p class="small muted">Dans Hexagone : Paramètres → « Exporter toutes les données (JSON) », puis choisis ce fichier ici. Seules les recettes sont reprises.</p><div class="actions"><label class="btn pri">Importer les recettes<input type="file" id="hxRecFile" accept=".json,application/json" hidden></label></div></div>
+  <div class="card"><h2>Données</h2><p class="small muted">Charger l'exemple remplace les données actuelles.</p><div class="actions"><button class="btn" data-act="keepRec">Garder seulement les recettes</button><button class="btn" data-act="demo">Charger un exemple</button><button class="btn danger" data-act="reset">Tout effacer</button></div></div></div>`;
 V.reglages.after=()=>{$$('[data-tarif]').forEach(e=>e.onchange=()=>{const P=PR(),k=e.dataset.tarif;if(k==='ttc'){P.ttc=e.checked}else if(k==='tap'||k==='tva'){P[k]=e.value.trim()===''?'':num(e.value)}else{const [f,b]=k.split('|');P[f]=P[f]||{};if(e.value.trim()==='')P[f][b]='';else P[f][b]=Math.round(num(e.value)*100)/100}save();toast('Tarif enregistré')});
 const h=$('#hxFile');if(h)h.onchange=()=>{const file=h.files[0];if(!file)return;file.text().then(t=>{const items=hexagoneMP(JSON.parse(t));if(!items)throw 0;if(!items.length){toast('Aucune matière première dans ce fichier');return}hexagoneDialog(items)}).catch(()=>toast('Ce n\'est pas une sauvegarde Hexagone'));h.value=''};
   const hr=$('#hxRecFile');if(hr)hr.onchange=()=>{const file=hr.files[0];if(!file)return;file.text().then(t=>hexagoneRecipesDialog(JSON.parse(t))).catch(()=>toast('Ce n\'est pas une sauvegarde Hexagone'));hr.value=''};
@@ -1820,6 +1819,7 @@ const ACT={
  saveName:()=>{S.brewery=$('#bName').value.trim();S.company=S.company||{};S.company.nom=S.brewery;['adresse','cp','ville','tel','email','siret','tva','banque','iban','bic'].forEach(k=>{const e=$('#co_'+k);if(e)S.company[k]=e.value.trim()});save();toast('Enregistré')},
  export:()=>download(`brassage-maison-${today()}.json`,JSON.stringify(S,null,1),'application/json'),
  demo:()=>{if((S.recipes.length||S.brews.length)&&!confirm('Remplacer tes données par l\'exemple'+(SY.on?' sur TOUS tes appareils synchronisés':'')+' ?'))return;demo();go('/brasserie');toast('Exemple chargé')},
+ keepRec:()=>{if(!confirm('Effacer tout sauf les recettes (stocks, brassins, équipement, commandes…) ?'))return;keepOnlyRecipes();render();toast('Il ne reste que les recettes')},
  reset:()=>{if(!confirm('Effacer définitivement toutes les données'+(SY.on?' sur TOUS tes appareils synchronisés':' de cet appareil')+' ?'))return;S=empty();save();render()}
 };
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
@@ -1845,6 +1845,7 @@ function demo(){const t=today();
     mk(r1,addDays(t,-30),F[2],'packaged',{og:+c1.og.toFixed(3),packDate:addDays(t,-12),packType:'Bouteilles',packVolume:48,packQty:145,packSugar:290,readyDate:addDays(t,2)})];
   S={...empty(),brewery:S.brewery||'',equipment:[sys,...F,{id:uid(),type:'other',name:'Refroidisseur à plaques',brand:''}],recipes:[r1,r2,r3],ingredients:I,brews:B};save()}
 
+if(!lsGet('maison.menage1')){keepOnlyRecipes();lsSet('maison.menage1','1')}
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 render();
 </script>
