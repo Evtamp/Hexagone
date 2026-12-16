@@ -792,7 +792,7 @@ function recipeEditor(){
    <div class="card sec"><h2 style="margin-bottom:10px">Conditionnement</h2><div class="fr"><label class="f">CO₂ visé (volumes)<input inputmode="decimal" data-k="carb" value="${esc(r.carb)}"></label><label class="f">Bière au conditionnement (°C)<input inputmode="decimal" data-k="packTemp" value="${esc(r.packTemp)}"></label></div><div class="note" id="carbNote" style="margin-top:10px"></div></div>
    <div class="card sec"><label class="f">Notes du brasseur<textarea data-k="notes">${esc(r.notes)}</textarea></label></div>
   </div>
-  <div class="panel"><div class="card"><h2 style="margin-bottom:10px">Résultat</h2><div class="stats" id="stats"></div><div class="swatch" id="swatch"></div><div class="small muted" id="swatchTxt" style="margin-top:4px"></div><div id="stockChk" style="margin-top:12px"></div></div></div></div>
+  <div class="panel"><div class="card"><h2 style="margin-bottom:10px">Résultat</h2><div class="stats" id="stats"></div><div class="swatch" id="swatch"></div><div class="small muted" id="swatchTxt" style="margin-top:4px"></div><label class="f" style="margin-top:12px">Vérifier le grenier pour un brassin de (L)<input id="chkVol" inputmode="decimal" placeholder="${esc(r.volume)}" value="${esc(ui.chkVol||'')}"></label><div id="stockChk" style="margin-top:8px"></div></div></div></div>
   ${recipeHist(S.recipes.find(x=>x.id===r.id))}
   <datalist id="dl-malts">${LIB.malts.map(m=>`<option value="${esc(m[0])}">`).join('')}${S.ingredients.filter(i=>i.family==='Malts').map(i=>`<option value="${esc(i.name)}">`).join('')}</datalist>
   <datalist id="dl-hops">${LIB.hops.map(m=>`<option value="${esc(m[0])}">`).join('')}${S.ingredients.filter(i=>i.family==='Houblons').map(i=>`<option value="${esc(i.name)}">`).join('')}</datalist>
@@ -808,8 +808,10 @@ function updStats(){const r=ui.draft;if(!r||!$('#stats'))return;const c=calc(r);
   $('#waterNote').innerHTML=`Eau d'empâtage <b>${fx(c.mashWater)} L à ${fx(c.strike)} °C</b> · rinçage <b>${fx(c.sparge)} L</b> · avant ébullition <b>${fx(c.preboil)} L</b>`;
   const cs=carbSugar(num(r.carb)||2.4,num(r.packTemp)||20,c.V);$('#carbNote').innerHTML=`${fN(num(r.carb)||2.4)} volumes de CO₂ : <b>${Math.round(cs.g)} g de sucre blanc</b> pour ${fN(c.V)} L (${fx(cs.gl)} g/L) ou ${Math.round(cs.dextrose)} g de dextrose ; en fût : ${fx(Math.max(0,((num(r.carb)||2.4)-1)*0.75))} bar à 4 °C.`;
   const ch=check(needsOf(r)).filter(x=>x.missing>1e-6);
-  $('#stockChk').innerHTML=!needsOf(r).length?'':ch.length?`<div class="note warn"><b>Manque au grenier :</b><br>${ch.map(x=>`${esc(x.name)} : ${fN(x.missing)} ${esc(x.unit)}`).join('<br>')}</div>`:'<div class="note ok">Le grenier couvre cette recette.</div>'}
-V.recettes.after=()=>{if(R.a!=='edit'||!ui.draft)return;updStats();
+  const cv=num(ui.chkVol),sc=cv>0&&num(r.volume)>0?cv/num(r.volume):1,pour=sc!==1?' pour '+fN(cv)+' L':'';
+  {const ch=check(needsOf(r,sc)).filter(x=>x.missing>1e-6);
+  $('#stockChk').innerHTML=!needsOf(r).length?'':ch.length?`<div class="note warn"><b>Manque au grenier${pour} :</b><br>${ch.map(x=>`${esc(x.name)} : ${fN(x.missing)} ${esc(x.unit)}`).join('<br>')}</div>`:`<div class="note ok">Le grenier couvre cette recette${pour}.</div>`}}
+V.recettes.after=()=>{if(R.a!=='edit'||!ui.draft)return;updStats();const cvi=$('#chkVol');if(cvi)cvi.oninput=()=>{ui.chkVol=cvi.value;updStats()};
   $('#app').oninput=$('#app').onchange=e=>{const k=e.target.dataset.k;if(!k||!ui.draft)return;const r=ui.draft;setPath(r,k,e.target.value);
     // auto-remplissage depuis la bibliothèque
     const m=k.match(/^(malts|hops)\.(\d+)\.name$/);if(m&&e.type==='change'){const lib=m[1]==='malts'?LIB.malts:LIB.hops;const hit=lib.find(x=>norm(x[0])===norm(e.target.value));const st=findIng(e.target.value);const line=r[m[1]][+m[2]];
@@ -1885,7 +1887,7 @@ function download(name,text,type){const a=document.createElement('a');a.href=URL
 document.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(a&&ACT[a.dataset.act]){if(a.tagName==='INPUT')return;e.preventDefault();e.stopPropagation();ACT[a.dataset.act](a);return}
   const h=e.target.closest('[data-href]');if(h&&!e.target.closest('button,input,select,a')){location.hash=h.dataset.href}});
 dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
-window.addEventListener('hashchange',()=>{if(!location.hash.startsWith('#/recettes/edit'))ui.draft=null;if(!location.hash.startsWith('#/brassins/'))ui.brewTab='jour';render()});
+window.addEventListener('hashchange',()=>{if(!location.hash.startsWith('#/recettes/edit')){ui.draft=null;ui.chkVol=''}if(!location.hash.startsWith('#/brassins/'))ui.brewTab='jour';render()});
 
 /* ================= exemple ================= */
 function demo(){const t=today();
