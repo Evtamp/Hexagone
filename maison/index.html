@@ -264,7 +264,7 @@ const HOP_USE=[['boil','Ébullition'],['fwh','Avant ébullition (FWH)'],['flameo
 
 /* ================= données ================= */
 const KEY='maison.v1';
-const empty=()=>({v:1,brewery:'',equipment:[],ingredients:[],recipes:[],brews:[],shopping:[],moves:[],stock:[],stockMoves:[],clients:[],orders:[],bls:[],company:{},tasks:[],prodHx:{brews:[],packs:[]},prices:{}});
+const empty=()=>({v:1,brewery:'',equipment:[],ingredients:[],recipes:[],brews:[],shopping:[],moves:[],stock:[],stockMoves:[],clients:[],orders:[],bls:[],company:{},tasks:[],prodHx:{brews:[],packs:[]},prices:{},applied:[]});
 let S=load();
 function load(){try{const j=JSON.parse(lsGet(KEY));if(j&&j.v===1)return Object.assign(empty(),j)}catch(e){}return empty()}
 function keepOnlyRecipes(){S={...empty(),recipes:S.recipes||[]};save()}
@@ -300,13 +300,25 @@ window.cloudReady=()=>{const C=window.CLOUD;SY.on=true;syncStatus('wait');
       if(remoteEmpty){syncKeys().forEach(k=>SY.dirty[k]=1)}  // premier appareil : il envoie tout
       syncKeys().forEach(k=>{if(remoteEmpty||SY.dirty[k]||val[k]==null)return;let v;try{v=JSON.parse(val[k])}catch(e){return}
         if(JSON.stringify(S[k])!==val[k]){S[k]=v;changed=true}SY.sent[k]=val[k]});
-      try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}syncSaveDirty();syncFlush();if(changed)syncRender();syncStatus('ok');return}
+      applyPresets();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}syncSaveDirty();syncFlush();if(changed)syncRender();syncStatus('ok');return}
     // une collection modifiée ici et pas encore confirmée par le serveur garde la version locale
     syncKeys().forEach(k=>{if(val[k]==null||val[k]===SY.sent[k]||SY.dirty[k])return;let v;try{v=JSON.parse(val[k])}catch(e){return}
       S[k]=v;SY.sent[k]=val[k];changed=true});
     if(changed){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}syncSaveDirty();syncRender()}},
     e=>{SY.err=String(e&&e.code||e);syncStatus('err')})};
-window.cloudFailed=e=>{SY.err=String(e&&e.code||e||'');syncStatus('off')};
+window.cloudFailed=e=>{SY.err=String(e&&e.code||e||'');syncStatus('off');applyPresets()};
+/* entrées de stock données par Mickael à Claude : appliquées une seule fois par compte (S.applied, synchronisé).
+   La quantité est fixée (pas ajoutée) : si deux appareils l'appliquent, le résultat est le même. */
+const PRESETS=[{id:'stock-malts-2026-12-16',note:'Inventaire du 16/12/2026',items:[
+  ['Pale Ale',25,6,80],['Mark 5 (crystal moyen)',9.5,150,74],['Black',3.5,1400,65],['Pils',15,3.5,81],['Blé',43,4,83],['Special B',9,300,72],
+  ['Dark crystal malt',17.5,240,74],['Choco',5.5,900,70],['Château roasted barley',3.5,1150,65],['Carafa special 1',0.1,900,70],['Château arôme',1.5,100,78]]}];
+function applyPresets(){let ch=false;S.applied=S.applied||[];
+  PRESETS.forEach(P=>{if(S.applied.includes(P.id))return;
+    P.items.forEach(([name,qty,ebc,extract])=>{const ex=S.ingredients.find(i=>norm(i.name)===norm(name));
+      if(ex){const d=qty-num(ex.qty);ex.qty=qty;if(!num(ex.ebc))ex.ebc=ebc;if(!num(ex.extract))ex.extract=extract;if(d)logMove(ex.name,d,ex.unit||'kg',P.note)}
+      else{S.ingredients.push({id:uid(),name,family:'Malts',qty,unit:'kg',alert:'',ebc,extract,aa:''});logMove(name,qty,'kg',P.note)}});
+    S.applied.push(P.id);ch=true});
+  if(ch){save();if(typeof render==='function')try{render()}catch(e){}}}
 const byId=(a,id)=>S[a].find(x=>x.id===id);
 const systems=()=>S.equipment.filter(e=>e.type==='system');
 const fermenters=()=>S.equipment.filter(e=>e.type==='fermenter');
@@ -1869,6 +1881,7 @@ function demo(){const t=today();
   S={...empty(),brewery:S.brewery||'',equipment:[sys,...F,{id:uid(),type:'other',name:'Refroidisseur à plaques',brand:''}],recipes:[r1,r2,r3],ingredients:I,brews:B};save()}
 
 if(!lsGet('maison.menage1')){keepOnlyRecipes();lsSet('maison.menage1','1')}
+if(!location.protocol.startsWith('http'))applyPresets();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 render();
 </script>
