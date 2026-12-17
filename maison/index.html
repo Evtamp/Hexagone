@@ -463,6 +463,17 @@ function needsOf(r,scale=1){const L=[];(r.malts||[]).forEach(m=>m.name&&L.push({
   (r.others||[]).forEach(o=>o.name&&L.push({name:o.name,qty:num(o.qty)*scale,unit:o.unit||'g',fam:'Autres'}));
   const m={};L.forEach(x=>{const k=norm(x.name)+'|'+x.unit;if(m[k])m[k].qty+=x.qty;else m[k]={...x}});return Object.values(m)}
 function brewRec(b){const r=b.recipe||{};return {...r,hops:(r.hops||[]).map(h=>h.use==='dry'&&h.gUsed!=null&&h.gUsed!==''?{...h,g:h.gUsed}:h)}}
+/* recette du brassin avec les quantités modifiées sur le brassin (b.ingQty) : sert au déroulé, aux densités et à l'alcool.
+   Si un ingrédient apparaît sur plusieurs lignes (ex. Pale Ale en empâtage 1 et 2), chaque ligne est ajustée dans la même proportion. */
+function brewRecQ(b){const r=JSON.parse(JSON.stringify(brewRec(b))),Q=b.ingQty||{};if(!Object.keys(Q).length)return r;
+  const tot={};const add=(k,q)=>{tot[k]=(tot[k]||0)+q};
+  (r.malts||[]).forEach(m=>m.name&&add(norm(m.name)+'|kg',num(m.kg)));(r.hops||[]).forEach(h=>h.name&&add(norm(h.name)+'|g',num(h.g)));
+  (r.others||[]).forEach(o=>o.name&&add(norm(o.name)+'|'+(o.unit||'g'),num(o.qty)));
+  const f=k=>Q[k]!=null&&Q[k]!==''&&tot[k]>0?num(Q[k])/tot[k]:1;
+  (r.malts||[]).forEach(m=>{if(m.name)m.kg=num(m.kg)*f(norm(m.name)+'|kg')});(r.hops||[]).forEach(h=>{if(h.name)h.g=num(h.g)*f(norm(h.name)+'|g')});
+  (r.others||[]).forEach(o=>{if(o.name)o.qty=num(o.qty)*f(norm(o.name)+'|'+(o.unit||'g'))});
+  if(r.yeast?.name){const k=norm(r.yeast.name)+'|'+(r.yeast.unit||'sachet');if(Q[k]!=null&&Q[k]!=='')r.yeast.qty=num(Q[k])}
+  return r}
 function brewNeeds(b){const Q=b.ingQty||{},P={};needsOf(b.recipe||{}).forEach(n=>P[norm(n.name)+'|'+n.unit]=n.qty);
   return needsOf(brewRec(b)).map(n=>{const k=norm(n.name)+'|'+n.unit;const q=Q[k]!=null&&Q[k]!==''?num(Q[k]):n.qty;return {...n,qty:q,plan:P[k]}})}
 const dhDoneOf=(b,x)=>x.dhDone||(b.dryDone||{})[x.date+'|'+x.name]||'';
@@ -573,7 +584,7 @@ V.brassins=()=>{if(R.a)return brewView(R.a);
    ${S.brews.length>1?sortSel:''}${act.length?`<div class="rows">${act.map(row).join('')}</div>`:emptyBox('Aucun brassin en cours','Choisis une recette et une date : je prépare le déroulé du jour de brassage, le calendrier de fermentation et les rappels.','<button class="btn pri" data-act="newBrew">Lancer mon premier brassin</button>')}
    ${done.length?`<div class="sec"><h2 style="margin-bottom:10px">Terminés</h2><div class="rows">${done.map(row).join('')}</div></div>`:''}`};
 function brewView(id){const b=byId('brews',id);if(!b)return emptyBox('Brassin introuvable','','<a class="btn" href="#/brassins">Retour</a>');
-  const s=brewStatus(b),c=calc(b.recipe),d=brewDates(b),tab=ui.brewTab;
+  const s=brewStatus(b),c=calc(brewRecQ(b)),d=brewDates(b),tab=ui.brewTab;
   return `<a class="back" href="#/brassins">← Mes brassins</a>
   <div class="head"><div><div class="kicker">${esc(b.lot)} · ${fDL(b.date)}</div><h1>${esc(b.name)}</h1><div style="margin-top:6px">${brewBadge(b)}</div></div>
    <div class="actions"><button class="btn" data-act="brewPrint" data-id="${b.id}">Imprimer la fiche</button><button class="btn" data-act="editBrew" data-id="${b.id}">Modifier</button><button class="btn danger" data-act="delBrew" data-id="${b.id}">Supprimer</button></div></div>
@@ -582,7 +593,7 @@ function brewView(id){const b=byId('brews',id);if(!b)return emptyBox('Brassin in
   <div class="seg" style="margin-bottom:14px">${[['jour','Jour de brassage'],['ferm','Fermentation'],['cond','Conditionnement'],['cal','Calendrier']].map(([k,l])=>`<button data-act="brewTab" data-v="${k}" class="${tab===k?'on':''}">${l}</button>`).join('')}</div>
   ${tab==='jour'?brewDay(b,c):tab==='ferm'?brewFerm(b,c,d):tab==='cond'?brewCond(b,c):brewCal(b,d)}`}
 /* ---------- fiche de brassage imprimable ---------- */
-function brewSheet(b){const r=b.recipe||{},c=calc(r),d=brewDates(b),a=abvFinal(b,c);const F=byId('equipment',b.fermId);const bl=x=>x!=null&&x!==''?x:'<span class="blank"></span>';
+function brewSheet(b){const r=brewRecQ(b),c=calc(r),d=brewDates(b),a=abvFinal(b,c);const F=byId('equipment',b.fermId);const bl=x=>x!=null&&x!==''?x:'<span class="blank"></span>';
   const N=brewNeeds(b),fams=['Malts','Houblons','Levures','Autres'];const rd=(b.readings||[]).slice().sort((x,y)=>x.date<y.date?-1:1);
   const hopUse={boil:'Ébullition',fwh:'FWH',flameout:'Hors flamme',whirlpool:'Whirlpool',dry:'Dry hop'};
   return `<div class="ps"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><h1>${esc(b.name)}</h1><div>${esc(r.style||'')} · Lot <b>${esc(b.lot||'')}</b> · brassé le ${fDL(b.date)}</div></div><div style="text-align:right">${esc(S.brewery||'')}<br>Imprimé le ${fD(today())}</div></div>
@@ -602,7 +613,7 @@ function brewSheet(b){const r=b.recipe||{},c=calc(r),d=brewDates(b),a=abvFinal(b
     <h2>Relevés de densité</h2><table><tr><th>Date</th><th class="n">Densité</th><th class="n">°C</th><th>Note</th></tr>${rd.map(x=>`<tr><td>${fD(x.date)}</td><td class="n">${sg(num(x.sg))}</td><td class="n">${x.temp?fN(num(x.temp)):''}</td><td>${esc(x.note||'')}</td></tr>`).join('')}${[...Array(Math.max(2,5-rd.length))].map(()=>'<tr><td>&nbsp;</td><td></td><td></td><td></td></tr>').join('')}</table>
     <h2>Conditionnement</h2>${isPacked(b)?`<div>Le ${fD(b.packDate)} : ${esc(packsTxt(b))} · ${fN(num(b.packVolume))} L</div><div>Resucrage : ${primeGL(b)?fx(primeGL(b),1)+' g/L':'—'}${b.packSugar?' ('+fN(num(b.packSugar))+' g)':''} · prête le ${fD(b.readyDate)}</div>`:'<div>Date : <span class="blank"></span> · Fûts : <span class="blank"></span> · Bouteilles : <span class="blank"></span> · Sucre : <span class="blank"></span></div>'}</div></div>
    <h2>Notes</h2><div style="min-height:60px;white-space:pre-wrap;border:1px solid #bbb;padding:6px">${esc(b.bdNotes||'')}</div></div>`}
-function brewSteps(b,c){const r=b.recipe,st=[];const sparge=r.mash?.method!=='biab';
+function brewSteps(b,c){const r=brewRecQ(b),st=[];const sparge=r.mash?.method!=='biab';
   st.push({k:'prep',t:`Préparer et désinfecter le matériel. Peser les ingrédients (${fN(c.kg)} kg de grain, ${fN(c.hopsG)} g de houblon).`});
   if(c.dm){const d=c.dm,ml=n=>(r.malts||[]).filter(m=>num(m.kg)>0&&String(m.mash||'1')===n).map(m=>`${fN(+num(m.kg).toFixed(2))} kg ${esc(m.name)}`).join(', ');const t1=num(r.mash?.steps?.[0]?.temp)||67,m1=num(r.mash?.steps?.[0]?.min)||60;const sp=num(r.mash?.sparge)||78;
     st.push({k:'eau',t:`Double mash. Chauffer <b>${fx(d.w1)} L</b> d'eau d'empâtage à <b>${fx(d.strike1)} °C</b>.`});
