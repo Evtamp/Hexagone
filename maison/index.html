@@ -389,12 +389,12 @@ function calc(r){
   const strike=kg>0?t1+0.52/ratio*(t1-20):t1;
   /* double mash : empâtage 1 à l'eau, puis le premier moût sert d'eau pour l'empâtage 2 */
   /* double mash : empâtage 1 à l'eau, rinçage, puis ce premier moût sert d'eau pour l'empâtage 2.
-     L'empâtage 1 est un peu plus épais (au moins 2,2 L/kg) pour garder toujours un vrai rinçage (≥ 30 % du soutirage). */
+     L'empâtage 1 est au moins à 2,5 L/kg (en dessous les enzymes travaillent moins bien) pour garder toujours un vrai rinçage (≥ 30 % du soutirage). */
   let dm=null;if(r.mash?.method==='double'){const ms=(r.malts||[]).filter(m=>num(m.kg)>0);const isE2=m=>String(m.mash)==='2';
     const kg2=ms.filter(isE2).reduce((a,m)=>a+num(m.kg),0),kg1=kg-kg2;const rt=num(r.mash?.ratio)||3;
     const ptsOf=L=>L.reduce((a,m)=>{const ext=m.extract===''||m.extract==null?78:num(m.extract);const sug=ext>=90||/sucre|dextrose|miel|candi|sirop/i.test(m.name);return a+num(m.kg)*ext/100*384*(sug?1:eff/100)},0);
     const pts1=ptsOf(ms.filter(m=>!isE2(m)));const need=kg2*rt;
-    const w1=Math.min(kg1*rt,Math.max(kg1*2.2,0.7*need+kg1*absorb)),run1=Math.max(0,w1-kg1*absorb),rinse1=Math.max(need-run1,0.3*run1),v1=run1+rinse1;
+    const w1=Math.min(kg1*rt,Math.max(kg1*2.5,0.7*need+kg1*absorb)),run1=Math.max(0,w1-kg1*absorb),rinse1=Math.max(need-run1,0.3*run1),v1=run1+rinse1;
     const run2=Math.max(0,v1-kg2*absorb),rinse2=Math.max(0,preboil-run2);const r2=kg2>0?v1/kg2:rt;
     const strike1=kg1>0?t1+0.52/(w1/kg1)*(t1-20):t1,strike2=kg2>0?t1+0.52/r2*(t1-20):t1;
     const sg1=v1>0?1+pts1/v1/1000:1,sgRun1=run1>0?1+pts1*0.8/run1/1000:1;
