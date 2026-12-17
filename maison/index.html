@@ -311,9 +311,17 @@ window.cloudFailed=e=>{SY.err=String(e&&e.code||e||'');syncStatus('off');applyPr
    La quantité est fixée (pas ajoutée) : si deux appareils l'appliquent, le résultat est le même. */
 const PRESETS=[{id:'stock-malts-2026-12-16',note:'Inventaire du 16/12/2026',items:[
   ['Pale Ale',25,6,80],['Mark 5 (crystal moyen)',9.5,150,74],['Black',3.5,1400,65],['Pils',15,3.5,81],['Blé',43,4,83],['Special B',9,300,72],
-  ['Dark crystal malt',17.5,240,74],['Choco',5.5,900,70],['Château roasted barley',3.5,1150,65],['Carafa special 1',0.1,900,70],['Château arôme',1.5,100,78]]}];
+  ['Dark crystal malt',17.5,240,74],['Choco',5.5,900,70],['Château roasted barley',3.5,1150,65],['Carafa special 1',0.1,900,70],['Château arôme',1.5,100,78]]},
+ /* entrée en stock (ajoutée à ce qui existe) */
+ {id:'entree-2026-12-17',add:true,note:'Entrée en stock du 17/12/2026',items:[
+  {name:'Magnum',family:'Houblons',qty:90,unit:'g',aa:13.7,lot:'2023'},{name:'Strisselspalt',family:'Houblons',qty:75,unit:'g',aa:2.5},
+  {name:'Chinook',family:'Houblons',qty:250,unit:'g',aa:12.5},{name:'Flocons d\'orge',family:'Malts',qty:1,unit:'kg',ebc:3,extract:70}]}];
 function applyPresets(){let ch=false;S.applied=S.applied||[];
   PRESETS.forEach(P=>{if(S.applied.includes(P.id))return;
+    if(P.add){P.items.forEach(o=>{const ex=S.ingredients.find(i=>norm(i.name)===norm(o.name));
+      if(ex){const q=conv(o.qty,o.unit,ex.unit||o.unit);ex.qty=Math.round((num(ex.qty)+(q==null?o.qty:q))*1000)/1000;if(o.aa&&!num(ex.aa))ex.aa=o.aa;if(o.ebc&&!num(ex.ebc))ex.ebc=o.ebc;if(o.extract&&!num(ex.extract))ex.extract=o.extract;if(o.lot&&!ex.lot)ex.lot=o.lot;logMove(ex.name,q==null?o.qty:q,ex.unit||o.unit,P.note)}
+      else{S.ingredients.push({id:uid(),name:o.name,family:o.family,qty:o.qty,unit:o.unit,alert:'',ebc:o.ebc??'',extract:o.extract??'',aa:o.aa??'',lot:o.lot||''});logMove(o.name,o.qty,o.unit,P.note)}});
+      S.applied.push(P.id);ch=true;return}
     P.items.forEach(([name,qty,ebc,extract])=>{const ex=S.ingredients.find(i=>norm(i.name)===norm(name));
       if(ex){const d=qty-num(ex.qty);ex.qty=qty;if(!num(ex.ebc))ex.ebc=ebc;if(!num(ex.extract))ex.extract=extract;if(d)logMove(ex.name,d,ex.unit||'kg',P.note)}
       else{S.ingredients.push({id:uid(),name,family:'Malts',qty,unit:'kg',alert:'',ebc,extract,aa:''});logMove(name,qty,'kg',P.note)}});
