@@ -326,6 +326,8 @@ function applyPresets(){let ch=false;S.applied=S.applied||[];
     const fix=r=>{if(!r||norm(r.name)!==norm(P.name))return;r.yeast={name:'SafAle S-04',qty:Math.round(2*(num(r.volume)||80)),unit:'g',att:75};r.notes=P.notes};
     (S.recipes||[]).forEach(fix);(S.brews||[]).filter(b=>b.status==='planned').forEach(b=>fix(b.recipe));
     S.applied.push('is-v2-s04');ch=true}
+  if(!S.applied.includes('faux-fond-8l')){const nm=norm('Imperial Stout vanille cacao v2');const fix=r=>{if(r&&norm(r.name)===nm&&r.mash&&(r.mash.dead==null||r.mash.dead===''))r.mash.dead=8};
+    (S.recipes||[]).forEach(fix);(S.brews||[]).filter(b=>b.status==='planned').forEach(b=>fix(b.recipe));S.applied.push('faux-fond-8l');ch=true}
   if(ch){save();if(typeof render==='function')try{render()}catch(e){}}}
 const byId=(a,id)=>S[a].find(x=>x.id===id);
 const systems=()=>S.equipment.filter(e=>e.type==='system');
@@ -353,7 +355,7 @@ const PROPOSALS=[{key:'rice-ipa-verdant',name:'Rice IPA Verdant',style:'IPA',vol
   hops:[{name:'Magnum',g:140,aa:13.7,use:'boil',time:60},{name:'Strisselspalt',g:120,aa:2.5,use:'boil',time:15}],
   yeast:{name:'SafAle S-04',qty:160,unit:'g',att:75},
   others:[{name:'Gousses de vanille (macérées au rhum)',qty:22,unit:'unité',when:'ferm'},{name:'Grué de cacao torréfié',qty:800,unit:'g',when:'ferm'}],
-  mash:{method:'double',ratio:2.7,sparge:78,steps:[{name:'Empâtage',temp:67,min:60},{name:'Mash-out / soutirage',temp:78,min:10}]},
+  mash:{method:'double',dead:8,ratio:2.7,sparge:78,steps:[{name:'Empâtage',temp:67,min:60},{name:'Mash-out / soutirage',temp:78,min:10}]},
   ferm:[{name:'Fermentation',temp:18,days:5},{name:'Fin de fermentation',temp:21,days:10},{name:'Vanille + cacao',temp:18,days:7},{name:'Garde froide',temp:2,days:5}],carb:2.0,packTemp:20,
   notes:'Imperial stout vanille cacao, v2 avec tes malts maison (inventaire du 16/12), en double mash. Cible : DI ~1.108, DF ~1.027, ~10 %, ~60 IBU, ~100 EBC. Rendement ~65 %.\nLe déroulé guidé du brassin donne les deux empâtages avec les volumes d\'eau et les températures, calculés pour le volume du brassin.\nChangements par rapport à la v1 : Special B (fruits secs, raisin, prune) et Château arôme (profondeur maltée) remplacent le Biscuit ; Dark crystal à la place du Crystal 240 ; Choco 900 et Château roasted barley à la place du Black.\n\nRepères : arrêter le rinçage sous 1.020 ; si la densité avant ébullition est trop basse, rallonger l\'ébullition de 20-30 min en décalant les houblons.\nÉbullition 90 min : Magnum à 60 min, Strisselspalt à 15 min (ou East Kent Goldings). Option : lactose (~20 g/L) à 10 min.\nLevure : SafAle S-04, environ 2 g/L, réhydratée (10 fois son poids d\'eau à 25-29 °C, 15-30 min). Bien oxygéner. 18 °C 5 jours puis 20-21 °C ; la S-04 flocule vite : remuer doucement le fermenteur ou remonter à 21-22 °C si la densité stagne vers 1.030.\nFinition : gousses de vanille fendues et grattées, macérées une semaine dans un peu de rhum ambré ; grué de cacao torréfié 5 à 7 jours.'}];const _PROPOSALS_BRASSERIE=[{key:'rice-ipa-verdant',name:'Rice IPA Verdant',style:'IPA',volume:550,efficiency:75,boil:60,
   malts:[{name:'Pilsen',kg:72,ebc:3.5,extract:81},{name:'Flocons de riz',kg:42,ebc:2,extract:80},{name:'Malt acide',kg:3,ebc:4,extract:75}],
@@ -383,9 +385,11 @@ function calc(r){
   const evap=num(sys.evap)||3,loss=sys.loss!=null&&sys.loss!==''?num(sys.loss):1,absorb=0.8;
   const preboilCold=V+loss+evap*boil/60,preboil=preboilCold*1.04;/* +4 % dilatation du moût chaud */
   const biab=r.mash?.method==='biab';
-  const mashWater=biab?preboil+kg*absorb:kg*(num(r.mash?.ratio)||3);
+  /* eau sous le faux fond : ajoutée à l'eau d'empâtage (le ratio L/kg reste celui de l'eau au contact du grain), récupérée au soutirage */
+  const dead=r.mash?.dead!=null&&r.mash.dead!==''?num(r.mash.dead):num(sys.dead);
+  const mashWater=biab?preboil+kg*absorb:kg*(num(r.mash?.ratio)||3)+dead;
   const sparge=biab?0:Math.max(0,preboil+kg*absorb-mashWater);
-  const t1=num(r.mash?.steps?.[0]?.temp)||67;const ratio=kg>0?mashWater/kg:3;
+  const t1=num(r.mash?.steps?.[0]?.temp)||67;const ratio=kg>0?mashWater/kg:3;/* toute l'eau, faux fond compris, est chauffée */
   const strike=kg>0?t1+0.52/ratio*(t1-20):t1;
   /* double mash : empâtage 1 à l'eau, puis le premier moût sert d'eau pour l'empâtage 2 */
   /* double mash : empâtage 1 à l'eau, rinçage, puis ce premier moût sert d'eau pour l'empâtage 2.
@@ -394,14 +398,14 @@ function calc(r){
     const kg2=ms.filter(isE2).reduce((a,m)=>a+num(m.kg),0),kg1=kg-kg2;const rt=num(r.mash?.ratio)||3;
     const ptsOf=L=>L.reduce((a,m)=>{const ext=m.extract===''||m.extract==null?78:num(m.extract);const sug=ext>=90||/sucre|dextrose|miel|candi|sirop/i.test(m.name);return a+num(m.kg)*ext/100*384*(sug?1:eff/100)},0);
     const pts1=ptsOf(ms.filter(m=>!isE2(m)));const need=kg2*rt;
-    const w1=Math.min(kg1*rt,Math.max(kg1*2.5,0.7*need+kg1*absorb)),run1=Math.max(0,w1-kg1*absorb),rinse1=Math.max(need-run1,0.3*run1),v1=run1+rinse1;
-    const run2=Math.max(0,v1-kg2*absorb),rinse2=Math.max(0,preboil-run2);const r2=kg2>0?v1/kg2:rt;
-    const strike1=kg1>0?t1+0.52/(w1/kg1)*(t1-20):t1,strike2=kg2>0?t1+0.52/r2*(t1-20):t1;
+    const wg1=Math.min(kg1*rt,Math.max(kg1*2.5,0.7*need+kg1*absorb)),w1=wg1+dead,run1=Math.max(0,w1-kg1*absorb),rinse1=Math.max(need+dead-run1,0.3*run1),v1=run1+rinse1;
+    const run2=Math.max(0,v1-kg2*absorb),rinse2=Math.max(0,preboil-run2);const r2=kg2>0?(v1-dead)/kg2:rt;
+    const strike1=kg1>0?t1+0.52/(w1/kg1)*(t1-20):t1,strike2=kg2>0?t1+0.52/(v1/kg2)*(t1-20):t1;
     const sg1=v1>0?1+pts1/v1/1000:1,sgRun1=run1>0?1+pts1*0.8/run1/1000:1;
-    dm={kg1,kg2,w1,v1,run1,rinse1,run2,rinse2,strike1,strike2,sg1,sgRun1,r1:kg1?w1/kg1:0,r2};}
+    dm={kg1,kg2,w1,v1,run1,rinse1,run2,rinse2,strike1,strike2,sg1,sgRun1,r1:kg1?wg1/kg1:0,r2,dead};}
   const mashWaterX=dm?dm.w1:mashWater,spargeX=dm?dm.rinse1+dm.rinse2:sparge,strikeX=dm?dm.strike1:strike;
   const hopsG=(r.hops||[]).reduce((s,h)=>s+num(h.g),0);
-  return{og,fg,abv,ibu,ebc,kg,preboil,preboilCold,mashWater:mashWaterX,sparge:spargeX,strike:strikeX,dm,att,V,boil,hopsG,bugu:og>1?ibu/((og-1)*1000):0}}
+  return{dead,og,fg,abv,ibu,ebc,kg,preboil,preboilCold,mashWater:mashWaterX,sparge:spargeX,strike:strikeX,dm,att,V,boil,hopsG,bugu:og>1?ibu/((og-1)*1000):0}}
 function ebcColor(ebc){const srm=ebc/1.97;const T=[[2,'#f8e08b'],[3,'#f3d36b'],[4,'#ecc552'],[6,'#e0a72b'],[8,'#d58f1b'],[10,'#c47a17'],[13,'#b0621a'],[17,'#94491a'],[20,'#7d3a17'],[24,'#652d14'],[30,'#4a2010'],[35,'#36170c'],[40,'#251009']];
   for(const [s,c] of T)if(srm<=s)return c;return '#1a0b06'}
 function carbSugar(vol,tempC,liters){const F=tempC*9/5+32;const resid=3.0378-0.050062*F+0.00026555*F*F;const gl=Math.max(0,(vol-resid)*3.82);return{gl,g:gl*liters,dextrose:gl*liters*1.05,resid}}
@@ -623,7 +627,7 @@ function brewSheet(b){const r=brewRecQ(b),c=calc(r),d=brewDates(b),a=abvFinal(b,
 function brewSteps(b,c){const r=brewRecQ(b),st=[];const sparge=r.mash?.method!=='biab';
   st.push({k:'prep',t:`Préparer et désinfecter le matériel. Peser les ingrédients (${fN(c.kg)} kg de grain, ${fN(c.hopsG)} g de houblon).`});
   if(c.dm){const d=c.dm,ml=n=>(r.malts||[]).filter(m=>num(m.kg)>0&&String(m.mash||'1')===n).map(m=>`${fN(+num(m.kg).toFixed(2))} kg ${esc(m.name)}`).join(', ');const t1=num(r.mash?.steps?.[0]?.temp)||67,m1=num(r.mash?.steps?.[0]?.min)||60;const sp=num(r.mash?.sparge)||78;
-    st.push({k:'eau',t:`Double mash. Chauffer <b>${fx(d.w1)} L</b> d'eau d'empâtage (${fx(d.r1)} L/kg) à <b>${fx(d.strike1)} °C</b>.`});
+    st.push({k:'eau',t:`Double mash. Chauffer <b>${fx(d.w1)} L</b> d'eau d'empâtage (${fx(d.r1)} L/kg sur le grain${d.dead?' + '+fx(d.dead)+' L sous le faux fond':''}) à <b>${fx(d.strike1)} °C</b>.`});
     st.push({k:'dm1',t:`<b>Empâtage 1</b> (${fN(+d.kg1.toFixed(2))} kg) : ${ml('1')}. <b>${fx(t1)} °C</b> pendant ${m1} min.`,timer:m1});
     st.push({k:'dmr1',t:`Soutirer (~${fx(d.run1)} L, vers ${sg(d.sgRun1)}) puis rincer avec <b>${fx(d.rinse1)} L</b> d'eau à ${sp} °C pour récupérer <b>${fx(d.v1)} L</b> de premier moût, densité attendue <b>~${sg(d.sg1)}</b>. Le rinçage récupère le sucre resté dans les drêches ; tout ce moût repart dans l'empâtage 2.`,inp:[['sgE1','Densité premier moût (après rinçage)',sg(d.sg1)],['volE1','Volume (L)',fx(d.v1)]]});
     st.push({k:'dmh',t:`Chauffer les ${fx(d.v1)} L de premier moût à <b>${fx(d.strike2)} °C</b> : ils servent d'eau pour l'empâtage 2.`});
@@ -632,7 +636,7 @@ function brewSteps(b,c){const r=brewRecQ(b),st=[];const sparge=r.mash?.method!==
     st.push({k:'sgmash',t:'Avant rinçage : mesurer la densité du moût de l\'empâtage 2.',inp:[['sgMash','Densité premier moût','1,100']]});
     st.push({k:'sparge',t:`Soutirer (~${fx(d.run2)} L) puis rincer avec <b>${fx(d.rinse2)} L</b> d'eau à ${sp} °C. Viser <b>${fx(c.preboil)} L</b> avant ébullition. Arrêter le rinçage si le moût qui coule descend sous 1,020.`});
   }else{
-  st.push({k:'eau',t:`Chauffer <b>${fx(c.mashWater)} L</b> d'eau d'empâtage à <b>${fx(c.strike)} °C</b>.`});
+  st.push({k:'eau',t:`Chauffer <b>${fx(c.mashWater)} L</b> d'eau d'empâtage${c.dead&&r.mash?.method!=='biab'?' (dont '+fx(c.dead)+' L sous le faux fond)':''} à <b>${fx(c.strike)} °C</b>.`});
   (r.mash?.steps||[]).forEach((m,i)=>st.push({k:'mash'+i,t:`${esc(m.name||'Palier')} : <b>${fx(num(m.temp))} °C</b> pendant ${num(m.min)} min`+(i===0?' (incorporer le grain)':''),timer:num(m.min)}));
   if(sparge)st.push({k:'sgmash',t:'Avant rinçage : mesurer la densité du premier moût.',inp:[['sgMash','Densité premier moût','1,075']]});
   st.push({k:'sparge',t:sparge?`Rincer les drêches avec <b>${fx(c.sparge)} L</b> d'eau à ${num(r.mash?.sparge)||78} °C. Viser <b>${fx(c.preboil)} L</b> avant ébullition.`:`Retirer le sac de grain et bien l'égoutter. Viser <b>${fx(c.preboil)} L</b> avant ébullition.`});}
@@ -808,7 +812,7 @@ function recipeEditor(){
     <div class="small muted" style="margin-top:8px">Ébullition : minutes avant la fin. Hors flamme / whirlpool : durée de contact et température du moût (utilisation × facteur de température : 0,70 à 95 °C, 0,40 à 90 °C, 0,15 à 80 °C, 0,05 à 75 °C). Dry hop : jour après le brassage, ne compte pas dans les IBU.</div></div>
    <div class="card sec"><h2 style="margin-bottom:10px">Levure</h2><div class="fr"><label class="f">Nom<input list="dl-yeasts" data-k="yeast.name" value="${esc(r.yeast.name)}"></label><label class="f">Quantité<input inputmode="decimal" data-k="yeast.qty" value="${esc(r.yeast.qty)}"></label><label class="f">Unité<select data-k="yeast.unit">${opt(['sachet','g','mL'],r.yeast.unit)}</select></label><label class="f">Atténuation (%)<input inputmode="decimal" data-k="yeast.att" value="${esc(r.yeast.att)}" placeholder="75"></label></div><div class="small muted" id="attNote" style="margin-top:8px"></div></div>
    <div class="card sec"><h2 style="margin-bottom:10px">Autres ingrédients</h2><div class="lines">${r.others.map(oth).join('')}</div><button class="btn sm" data-act="add" data-list="others" style="margin-top:8px">+ Ajouter un ingrédient</button></div>
-   <div class="card sec"><h2 style="margin-bottom:10px">Empâtage</h2><div class="fr"><label class="f">Méthode<select data-k="mash.method">${opt([['sparge','Avec rinçage des drêches'],['double','Double mash (2 empâtages)'],['biab','Sans rinçage (BIAB, tout-en-un)']],r.mash.method)}</select></label><label class="f">Ratio eau/grain (L/kg)<input inputmode="decimal" data-k="mash.ratio" value="${esc(r.mash.ratio)}"></label><label class="f">Eau de rinçage (°C)<input inputmode="decimal" data-k="mash.sparge" value="${esc(r.mash.sparge)}"></label></div>
+   <div class="card sec"><h2 style="margin-bottom:10px">Empâtage</h2><div class="fr"><label class="f">Méthode<select data-k="mash.method">${opt([['sparge','Avec rinçage des drêches'],['double','Double mash (2 empâtages)'],['biab','Sans rinçage (BIAB, tout-en-un)']],r.mash.method)}</select></label><label class="f">Ratio eau/grain (L/kg)<input inputmode="decimal" data-k="mash.ratio" value="${esc(r.mash.ratio)}"></label><label class="f">Eau de rinçage (°C)<input inputmode="decimal" data-k="mash.sparge" value="${esc(r.mash.sparge)}"></label><label class="f">Sous le faux fond (L)<input inputmode="decimal" data-k="mash.dead" placeholder="${esc(num((byId('equipment',r.systemId)||{}).dead)||0)}" value="${esc(r.mash.dead??'')}"></label></div>
     <div class="line l-mash lh" style="margin-top:10px"><span>Palier</span><span>°C</span><span>min</span><span></span></div><div class="lines">${r.mash.steps.map(mash).join('')}</div><button class="btn sm" data-act="add" data-list="mash.steps" style="margin-top:8px">+ Ajouter un palier</button><div class="note" id="waterNote" style="margin-top:10px"></div></div>
    <div class="card sec"><h2 style="margin-bottom:10px">Fermentation</h2><div class="line l-ferm lh"><span>Étape</span><span>°C</span><span>jours</span><span></span></div><div class="lines">${r.ferm.map(ferm).join('')}</div><button class="btn sm" data-act="add" data-list="ferm" style="margin-top:8px">+ Ajouter une étape</button></div>
    <div class="card sec"><h2 style="margin-bottom:10px">Conditionnement</h2><div class="fr"><label class="f">CO₂ visé (volumes)<input inputmode="decimal" data-k="carb" value="${esc(r.carb)}"></label><label class="f">Bière au conditionnement (°C)<input inputmode="decimal" data-k="packTemp" value="${esc(r.packTemp)}"></label></div><div class="note" id="carbNote" style="margin-top:10px"></div></div>
@@ -1728,13 +1732,13 @@ function moveForm(id){const it=byId('ingredients',id);if(!it)return;
 function eqForm(e,type){const isNew=!e;e=e||{type:type||'system',name:'',volume:20,efficiency:72,boil:60,evap:3,loss:1,capacity:''};
   openDlg({title:isNew?'Ajouter un équipement':'Modifier',body:`
    <div class="fr"><label class="f">Type<select name="type">${optH([['system','Système de brassage'],['fermenter','Fermenteur / cuve de garde'],['tireuse','Tireuse à bière'],['other','Petit matériel']],e.type)}</select></label><label class="f">Nom<input name="name" value="${esc(e.name)}" required placeholder="ex. Cuve 50 L, FV1, Tireuse 01…"></label></div>
-   <div id="eqSys" class="fr"><label class="f">Volume en fermenteur (L)<input name="volume" inputmode="decimal" value="${esc(e.volume)}"></label><label class="f">Rendement (%)<input name="efficiency" inputmode="decimal" value="${esc(e.efficiency)}"></label><label class="f">Ébullition (min)<input name="boil" inputmode="numeric" value="${esc(e.boil)}"></label><label class="f">Évaporation (L/h)<input name="evap" inputmode="decimal" value="${esc(e.evap)}"></label><label class="f">Pertes cuve (L)<input name="loss" inputmode="decimal" value="${esc(e.loss)}"></label></div>
+   <div id="eqSys" class="fr"><label class="f">Volume en fermenteur (L)<input name="volume" inputmode="decimal" value="${esc(e.volume)}"></label><label class="f">Rendement (%)<input name="efficiency" inputmode="decimal" value="${esc(e.efficiency)}"></label><label class="f">Ébullition (min)<input name="boil" inputmode="numeric" value="${esc(e.boil)}"></label><label class="f">Évaporation (L/h)<input name="evap" inputmode="decimal" value="${esc(e.evap)}"></label><label class="f">Pertes cuve (L)<input name="loss" inputmode="decimal" value="${esc(e.loss)}"></label><label class="f">Sous le faux fond de la cuve d'empâtage (L)<input name="dead" inputmode="decimal" value="${esc(e.dead||'')}"></label></div>
    <div id="eqFerm" class="fr"><label class="f">Capacité (L)<input name="capacity" inputmode="decimal" value="${esc(e.capacity)}"></label></div>
    <label class="f">Modèle / notes<input name="brand" value="${esc(e.brand)}"></label>`,
    extra:isNew?'':'<button type="button" class="btn danger" id="del">Supprimer</button>',
    onOpen:f=>{const sw=()=>{const t=f.elements.type.value;$('#eqSys',f).style.display=t==='system'?'':'none';$('#eqFerm',f).style.display=t==='fermenter'?'':'none'};f.elements.type.onchange=sw;sw();
      const d=$('#del',f);if(d)d.onclick=()=>{if(confirm('Supprimer cet équipement ?')){S.equipment=S.equipment.filter(x=>x.id!==e.id);save();dlg.close();render()}}},
-   onSubmit:f=>{const o={type:fv(f,'type'),name:fv(f,'name'),volume:num(fv(f,'volume')),efficiency:num(fv(f,'efficiency')),boil:num(fv(f,'boil')),evap:num(fv(f,'evap')),loss:num(fv(f,'loss')),capacity:num(fv(f,'capacity')),brand:fv(f,'brand')};if(!o.name){toast('Nom manquant');return false}
+   onSubmit:f=>{const o={type:fv(f,'type'),name:fv(f,'name'),volume:num(fv(f,'volume')),efficiency:num(fv(f,'efficiency')),boil:num(fv(f,'boil')),evap:num(fv(f,'evap')),loss:num(fv(f,'loss')),dead:num(fv(f,'dead')),capacity:num(fv(f,'capacity')),brand:fv(f,'brand')};if(!o.name){toast('Nom manquant');return false}
      if(isNew)S.equipment.push({id:uid(),...o});else Object.assign(e,o)}})}
 function nextLot(date){const base='L'+date.slice(2,4)+date.slice(5,7)+date.slice(8,10);const n=S.brews.filter(b=>(b.lot||'').startsWith(base)).length+1;return base+'-'+n}
 function fermClash(fid,start,end,exceptId){return S.brews.find(x=>x.id!==exceptId&&x.fermId===fid&&(x.status==='planned'||x.status==='fermenting')&&(()=>{let e=brewDates(x).fermEnd;if(x.status==='fermenting'&&e<today())e=today();return !(e<start||end<x.date)})())}
