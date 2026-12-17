@@ -315,7 +315,10 @@ const PRESETS=[{id:'stock-malts-2026-12-16',note:'Inventaire du 16/12/2026',item
  /* entrée en stock (ajoutée à ce qui existe) */
  {id:'entree-2026-12-17',add:true,note:'Entrée en stock du 17/12/2026',items:[
   {name:'Magnum',family:'Houblons',qty:90,unit:'g',aa:13.7,lot:'2023'},{name:'Strisselspalt',family:'Houblons',qty:75,unit:'g',aa:2.5},
-  {name:'Chinook',family:'Houblons',qty:250,unit:'g',aa:12.5},{name:'Flocons d\'orge',family:'Malts',qty:1,unit:'kg',ebc:3,extract:70}]}];
+  {name:'Chinook',family:'Houblons',qty:250,unit:'g',aa:12.5},{name:'Flocons d\'orge',family:'Malts',qty:1,unit:'kg',ebc:3,extract:70}]},
+ {id:'entree-2026-12-17b',add:true,note:'Entrée en stock du 17/12/2026',items:[
+  {name:'Magnum',family:'Houblons',qty:500,unit:'g',aa:13.7,lot:'2023'},{name:'Saaz',family:'Houblons',qty:200,unit:'g',aa:2.7,lot:'2024'},
+  {name:'Kohatu',family:'Houblons',qty:250,unit:'g',aa:7.8,lot:'2021'},{name:'Simcoe',family:'Houblons',qty:250,unit:'g',aa:14.7,lot:'2021'}]}];
 function applyPresets(){let ch=false;S.applied=S.applied||[];
   PRESETS.forEach(P=>{if(S.applied.includes(P.id))return;
     if(P.add){P.items.forEach(o=>{const ex=S.ingredients.find(i=>norm(i.name)===norm(o.name));
