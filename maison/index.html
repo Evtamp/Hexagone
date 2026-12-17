@@ -388,10 +388,17 @@ function calc(r){
   const t1=num(r.mash?.steps?.[0]?.temp)||67;const ratio=kg>0?mashWater/kg:3;
   const strike=kg>0?t1+0.52/ratio*(t1-20):t1;
   /* double mash : empâtage 1 à l'eau, puis le premier moût sert d'eau pour l'empâtage 2 */
-  let dm=null;if(r.mash?.method==='double'){const ms=(r.malts||[]).filter(m=>num(m.kg)>0);const kg2=ms.filter(m=>String(m.mash)==='2').reduce((a,m)=>a+num(m.kg),0),kg1=kg-kg2;
-    const rt=num(r.mash?.ratio)||3,w1=kg1*rt,v1=kg2*rt,run1=Math.max(0,w1-kg1*absorb),rinse1=Math.max(0,v1-run1),run2=Math.max(0,v1-kg2*absorb),rinse2=Math.max(0,preboil-run2);
-    const strike1=kg1>0?t1+0.52/rt*(t1-20):t1,strike2=kg2>0?t1+0.52/rt*(t1-20):t1;
-    dm={kg1,kg2,w1,v1,run1,rinse1,run2,rinse2,strike1,strike2};}
+  /* double mash : empâtage 1 à l'eau, rinçage, puis ce premier moût sert d'eau pour l'empâtage 2.
+     L'empâtage 1 est un peu plus épais (au moins 2,2 L/kg) pour garder toujours un vrai rinçage (≥ 30 % du soutirage). */
+  let dm=null;if(r.mash?.method==='double'){const ms=(r.malts||[]).filter(m=>num(m.kg)>0);const isE2=m=>String(m.mash)==='2';
+    const kg2=ms.filter(isE2).reduce((a,m)=>a+num(m.kg),0),kg1=kg-kg2;const rt=num(r.mash?.ratio)||3;
+    const ptsOf=L=>L.reduce((a,m)=>{const ext=m.extract===''||m.extract==null?78:num(m.extract);const sug=ext>=90||/sucre|dextrose|miel|candi|sirop/i.test(m.name);return a+num(m.kg)*ext/100*384*(sug?1:eff/100)},0);
+    const pts1=ptsOf(ms.filter(m=>!isE2(m)));const need=kg2*rt;
+    const w1=Math.min(kg1*rt,Math.max(kg1*2.2,0.7*need+kg1*absorb)),run1=Math.max(0,w1-kg1*absorb),rinse1=Math.max(need-run1,0.3*run1),v1=run1+rinse1;
+    const run2=Math.max(0,v1-kg2*absorb),rinse2=Math.max(0,preboil-run2);const r2=kg2>0?v1/kg2:rt;
+    const strike1=kg1>0?t1+0.52/(w1/kg1)*(t1-20):t1,strike2=kg2>0?t1+0.52/r2*(t1-20):t1;
+    const sg1=v1>0?1+pts1/v1/1000:1,sgRun1=run1>0?1+pts1*0.8/run1/1000:1;
+    dm={kg1,kg2,w1,v1,run1,rinse1,run2,rinse2,strike1,strike2,sg1,sgRun1,r1:kg1?w1/kg1:0,r2};}
   const mashWaterX=dm?dm.w1:mashWater,spargeX=dm?dm.rinse1+dm.rinse2:sparge,strikeX=dm?dm.strike1:strike;
   const hopsG=(r.hops||[]).reduce((s,h)=>s+num(h.g),0);
   return{og,fg,abv,ibu,ebc,kg,preboil,preboilCold,mashWater:mashWaterX,sparge:spargeX,strike:strikeX,dm,att,V,boil,hopsG,bugu:og>1?ibu/((og-1)*1000):0}}
@@ -616,9 +623,9 @@ function brewSheet(b){const r=brewRecQ(b),c=calc(r),d=brewDates(b),a=abvFinal(b,
 function brewSteps(b,c){const r=brewRecQ(b),st=[];const sparge=r.mash?.method!=='biab';
   st.push({k:'prep',t:`Préparer et désinfecter le matériel. Peser les ingrédients (${fN(c.kg)} kg de grain, ${fN(c.hopsG)} g de houblon).`});
   if(c.dm){const d=c.dm,ml=n=>(r.malts||[]).filter(m=>num(m.kg)>0&&String(m.mash||'1')===n).map(m=>`${fN(+num(m.kg).toFixed(2))} kg ${esc(m.name)}`).join(', ');const t1=num(r.mash?.steps?.[0]?.temp)||67,m1=num(r.mash?.steps?.[0]?.min)||60;const sp=num(r.mash?.sparge)||78;
-    st.push({k:'eau',t:`Double mash. Chauffer <b>${fx(d.w1)} L</b> d'eau d'empâtage à <b>${fx(d.strike1)} °C</b>.`});
+    st.push({k:'eau',t:`Double mash. Chauffer <b>${fx(d.w1)} L</b> d'eau d'empâtage (${fx(d.r1)} L/kg) à <b>${fx(d.strike1)} °C</b>.`});
     st.push({k:'dm1',t:`<b>Empâtage 1</b> (${fN(+d.kg1.toFixed(2))} kg) : ${ml('1')}. <b>${fx(t1)} °C</b> pendant ${m1} min.`,timer:m1});
-    st.push({k:'dmr1',t:`Soutirer (~${fx(d.run1)} L) puis rincer avec <b>${fx(d.rinse1)} L</b> d'eau à ${sp} °C pour récupérer <b>${fx(d.v1)} L</b> de premier moût.`});
+    st.push({k:'dmr1',t:`Soutirer (~${fx(d.run1)} L, vers ${sg(d.sgRun1)}) puis rincer avec <b>${fx(d.rinse1)} L</b> d'eau à ${sp} °C pour récupérer <b>${fx(d.v1)} L</b> de premier moût, densité attendue <b>~${sg(d.sg1)}</b>. Le rinçage récupère le sucre resté dans les drêches ; tout ce moût repart dans l'empâtage 2.`,inp:[['sgE1','Densité premier moût (après rinçage)',sg(d.sg1)],['volE1','Volume (L)',fx(d.v1)]]});
     st.push({k:'dmh',t:`Chauffer les ${fx(d.v1)} L de premier moût à <b>${fx(d.strike2)} °C</b> : ils servent d'eau pour l'empâtage 2.`});
     st.push({k:'dm2',t:`<b>Empâtage 2</b> (${fN(+d.kg2.toFixed(2))} kg) : ${ml('2')}. <b>${fx(t1)}-${fx(t1+2)} °C</b> pendant ${m1} min.`,timer:m1});
     (r.mash?.steps||[]).slice(1).forEach((m,i)=>st.push({k:'mash'+(i+1),t:`${esc(m.name||'Palier')} : <b>${fx(num(m.temp))} °C</b> pendant ${num(m.min)} min`,timer:num(m.min)}));
